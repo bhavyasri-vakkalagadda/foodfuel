@@ -1,9 +1,11 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { auth, db } from './firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, setDoc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { StoreContext } from './storeContext';
+import { needsEmailVerification } from './utils/validation';
 
-export const StoreContext = createContext();
+const ADMIN_EMAILS = ['v.bhavyasri2001@gmail.com'];
 
 export const StoreProvider = ({ children }) => {
   const [cart, setCart] = useState(() => {
@@ -17,17 +19,81 @@ export const StoreProvider = ({ children }) => {
   });
 
   const [currentUser, setCurrentUser] = useState(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
+  const [toast, setToast] = useState(null);
+  const [isBagOpen, setIsBagOpen] = useState(false);
+  const [isCornerOpen, setIsCornerOpen] = useState(false);
+  const [selectedDish, setSelectedDish] = useState(null);
+  const [flyItems, setFlyItems] = useState([]);
+  const [bagBumpKey, setBagBumpKey] = useState(0);
+  const toastTimerRef = useRef(null);
+  const hydratedWishlistUidRef = useRef(null);
+  const wishlistRefLatest = useRef(wishlist);
 
-  // Admin configuration
-  const ADMIN_EMAILS = ['v.bhavyasri2001@gmail.com'];
+  useEffect(() => {
+    wishlistRefLatest.current = wishlist;
+  }, [wishlist]);
 
-  // Auth listener
+  const triggerFly = useCallback((item, sourceEl) => {
+    if (!sourceEl || typeof sourceEl.getBoundingClientRect !== 'function') return;
+    const rect = sourceEl.getBoundingClientRect();
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setFlyItems((prev) => [
+      ...prev,
+      {
+        id,
+        name: item.name,
+        img: item.img,
+        price: item.price,
+        startRect: {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        },
+      },
+    ]);
+  }, []);
+
+  const removeFlyItem = useCallback((id) => {
+    setFlyItems((prev) => prev.filter((entry) => entry.id !== id));
+  }, []);
+
+  const triggerBagBump = useCallback(() => {
+    setBagBumpKey((k) => k + 1);
+  }, []);
+
+  const showToast = useCallback((message, type = 'cart', action = null) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast({ id: Date.now(), message, type, action });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3200);
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  // Firebase Auth listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
+        setEmailVerified(Boolean(user.emailVerified));
         setIsAdmin(ADMIN_EMAILS.includes(user.email));
       } else {
         const mockAdmin = localStorage.getItem('mockAdminSession');
@@ -35,14 +101,18 @@ export const StoreProvider = ({ children }) => {
         if (mockAdmin) {
           const parsed = JSON.parse(mockAdmin);
           setCurrentUser(parsed);
+          setEmailVerified(true);
           setIsAdmin(true);
         } else if (mockUser) {
           const parsed = JSON.parse(mockUser);
           setCurrentUser(parsed);
+          setEmailVerified(true);
           setIsAdmin(ADMIN_EMAILS.includes(parsed.email));
         } else {
           setCurrentUser(null);
+          setEmailVerified(false);
           setIsAdmin(false);
+          hydratedWishlistUidRef.current = null;
         }
       }
       setAuthLoading(false);
@@ -50,110 +120,291 @@ export const StoreProvider = ({ children }) => {
     return () => unsubscribe();
   }, []);
 
-  // Sync Wishlist with Firestore when user logs in
+  // Sync User profile & Active Users presence in Firestore
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser?.uid) return undefined;
 
-    const wishlistRef = doc(db, 'wishlists', currentUser.uid);
-    
-    const unsubscribe = onSnapshot(wishlistRef, (docSnap) => {
-      if (docSnap.exists()) {
-        setWishlist(docSnap.data().items || []);
+    const uid = currentUser.uid;
+    const isAdminAccount = ADMIN_EMAILS.includes(currentUser.email);
+    const displayName =
+      currentUser.fullName ||
+      currentUser.displayName ||
+      (currentUser.email ? currentUser.email.split('@')[0] : 'FoodFuel User');
+
+    const userDocRef = doc(db, 'users', uid);
+    const activeDocRef = doc(db, 'activeUsers', uid);
+
+    const markActive = () => {
+      setDoc(
+        userDocRef,
+        {
+          uid,
+          email: currentUser.email || '',
+          fullName: displayName,
+          role: isAdminAccount ? 'admin' : 'user',
+          isOnline: true,
+          lastActiveAt: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch((err) => console.warn('Could not sync user profile to Firestore:', err));
+
+      setDoc(
+        activeDocRef,
+        {
+          uid,
+          email: currentUser.email || '',
+          fullName: displayName,
+          role: isAdminAccount ? 'admin' : 'user',
+          isOnline: true,
+          lastActiveAt: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch((err) => console.warn('Could not sync active user to Firestore:', err));
+    };
+
+    markActive();
+    const intervalId = setInterval(markActive, 120000);
+
+    const handlePageHide = () => {
+      setDoc(userDocRef, { isOnline: false, lastSeenAt: serverTimestamp() }, { merge: true }).catch(
+        () => {}
+      );
+      deleteDoc(activeDocRef).catch(() => {});
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [currentUser]);
+
+  // Sync Wishlist with Firestore without overwriting existing cloud items on initial mount
+  useEffect(() => {
+    if (!currentUser?.uid) return undefined;
+
+    const uid = currentUser.uid;
+    hydratedWishlistUidRef.current = null;
+    const wishlistDocRef = doc(db, 'wishlists', uid);
+
+    const unsubscribe = onSnapshot(
+      wishlistDocRef,
+      (docSnap) => {
+        hydratedWishlistUidRef.current = uid;
+        if (docSnap.exists()) {
+          const cloudItems = docSnap.data().items || [];
+          setWishlist(cloudItems);
+          localStorage.setItem('wishlist', JSON.stringify(cloudItems));
+        } else if (wishlistRefLatest.current.length > 0) {
+          // First sign-in with guest wishlist items: persist them into Firestore
+          setDoc(
+            wishlistDocRef,
+            {
+              uid,
+              email: currentUser.email || '',
+              items: wishlistRefLatest.current,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          ).catch((err) => console.warn('Could not migrate wishlist to Firestore:', err));
+        }
+      },
+      (err) => {
+        console.warn('Wishlist snapshot error:', err);
       }
-    });
+    );
 
     return () => unsubscribe();
   }, [currentUser]);
 
-  // Save Cart to LocalStorage
+  // Save Cart to LocalStorage only for signed-in users
   useEffect(() => {
-    localStorage.setItem('cart', JSON.stringify(cart));
-  }, [cart]);
+    if (currentUser) {
+      localStorage.setItem('cart', JSON.stringify(cart));
+    }
+  }, [cart, currentUser]);
 
-  // Save Wishlist to LocalStorage (for guests)
+  // Persist Wishlist locally for guests
   useEffect(() => {
     localStorage.setItem('wishlist', JSON.stringify(wishlist));
-    
-    // Also save to Firestore if logged in
-    if (currentUser) {
-      const wishlistRef = doc(db, 'wishlists', currentUser.uid);
-      setDoc(wishlistRef, { items: wishlist }, { merge: true });
-    }
-  }, [wishlist, currentUser]);
+  }, [wishlist]);
 
-  const addToCart = (item) => {
+  const refreshEmailVerification = useCallback(async () => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    const verified = Boolean(auth.currentUser.emailVerified);
+    setEmailVerified(verified);
+    if (verified) {
+      await setDoc(
+        doc(db, 'users', auth.currentUser.uid),
+        { emailVerified: true, lastActiveAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+    }
+    return verified;
+  }, []);
+
+  const addToCart = (item, qty = 1) => {
+    if (!currentUser) {
+      showToast('Please sign in to add food to your bag.', 'auth');
+      return false;
+    }
+    if (needsEmailVerification(currentUser, emailVerified)) {
+      showToast('Please verify your email first before adding items.', 'auth');
+      return false;
+    }
+    const safeQty = Math.max(1, Number(qty) || 1);
     setCart((prevCart) => {
-      const existingItem = prevCart.find(cartItem => cartItem.id === item.id);
+      const existingItem = prevCart.find((cartItem) => cartItem.id === item.id);
       if (existingItem) {
-        return prevCart.map(cartItem => 
-          cartItem.id === item.id ? { ...cartItem, quantity: cartItem.quantity + 1 } : cartItem
+        return prevCart.map((cartItem) =>
+          cartItem.id === item.id
+            ? { ...cartItem, quantity: cartItem.quantity + safeQty }
+            : cartItem
         );
       }
-      return [...prevCart, { ...item, quantity: 1 }];
+      return [...prevCart, { ...item, quantity: safeQty }];
     });
+    showToast(`${item.name} packed and in your bag`, 'cart');
+    return true;
   };
 
   const removeFromCart = (id) => {
-    setCart((prevCart) => prevCart.filter(item => item.id !== id));
+    if (!currentUser) return;
+    setCart((prevCart) => prevCart.filter((item) => item.id !== id));
   };
 
   const updateQuantity = (id, newQuantity) => {
+    if (!currentUser) return;
     if (newQuantity <= 0) {
       removeFromCart(id);
       return;
     }
-    setCart((prevCart) => 
-      prevCart.map(item => 
+    setCart((prevCart) =>
+      prevCart.map((item) =>
         item.id === id ? { ...item, quantity: newQuantity } : item
       )
     );
   };
 
   const toggleWishlist = (item) => {
-    setWishlist((prevWishlist) => {
-      const isWishlisted = prevWishlist.some(w => w.id === item.id);
-      if (isWishlisted) {
-        return prevWishlist.filter(w => w.id !== item.id);
-      }
-      return [...prevWishlist, item];
-    });
+    const isCurrentlyWishlisted = wishlist.some((w) => w.id === item.id);
+    const nextWishlist = isCurrentlyWishlisted
+      ? wishlist.filter((w) => w.id !== item.id)
+      : [...wishlist, item];
+
+    setWishlist(nextWishlist);
+
+    if (currentUser?.uid) {
+      setDoc(
+        doc(db, 'wishlists', currentUser.uid),
+        {
+          uid: currentUser.uid,
+          email: currentUser.email || '',
+          items: nextWishlist,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch((err) => console.warn('Could not save wishlist to Firestore:', err));
+    }
+
+    showToast(
+      isCurrentlyWishlisted ? `Removed ${item.name} from saved` : `${item.name} saved to favourites`,
+      'wishlist'
+    );
   };
 
   const setLocalSession = (type, sessionData) => {
     if (type === 'admin') {
       localStorage.setItem('mockAdminSession', JSON.stringify(sessionData));
       setCurrentUser(sessionData);
+      setEmailVerified(true);
       setIsAdmin(true);
     } else {
       localStorage.setItem('mockUserSession', JSON.stringify(sessionData));
       setCurrentUser(sessionData);
+      setEmailVerified(true);
       setIsAdmin(ADMIN_EMAILS.includes(sessionData.email));
     }
   };
 
   const logout = async () => {
-    signOut(auth).catch(err => console.warn("Firebase signOut background error:", err));
+    if (currentUser?.uid) {
+      const uid = currentUser.uid;
+      setDoc(
+        doc(db, 'users', uid),
+        { isOnline: false, lastSeenAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+      deleteDoc(doc(db, 'activeUsers', uid)).catch(() => {});
+    }
+    signOut(auth).catch((err) => console.warn('Firebase signOut background error:', err));
     localStorage.removeItem('mockAdminSession');
     localStorage.removeItem('mockUserSession');
+    localStorage.removeItem('cart');
+    hydratedWishlistUidRef.current = null;
+    setCart([]);
     setCurrentUser(null);
+    setEmailVerified(false);
     setIsAdmin(false);
-    setWishlist([]); // Clear local wishlist state on logout
+    setWishlist([]);
+    setIsBagOpen(false);
+    setIsCornerOpen(false);
   };
 
+  const visibleCart = currentUser ? cart : [];
+
   return (
-    <StoreContext.Provider value={{
-      cart,
-      wishlist,
-      currentUser,
-      isAdmin,
-      authLoading,
-      addToCart,
-      removeFromCart,
-      updateQuantity,
-      toggleWishlist,
-      setLocalSession,
-      logout
-    }}>
+    <StoreContext.Provider
+      value={{
+        cart: visibleCart,
+        wishlist,
+        currentUser,
+        emailVerified,
+        refreshEmailVerification,
+        isAdmin,
+        authLoading,
+        toast,
+        showToast,
+        dismissToast,
+        isBagOpen: currentUser ? isBagOpen : false,
+        openBag: () => {
+          if (!currentUser) {
+            showToast('Please sign in to access your bag.', 'auth');
+            return false;
+          }
+          if (needsEmailVerification(currentUser, emailVerified)) {
+            showToast('Please verify your email first to open your bag.', 'auth');
+            return false;
+          }
+          setIsCornerOpen(false);
+          setIsBagOpen(true);
+          return true;
+        },
+        closeBag: () => setIsBagOpen(false),
+        isCornerOpen,
+        openCorner: () => {
+          setIsBagOpen(false);
+          setIsCornerOpen(true);
+        },
+        closeCorner: () => setIsCornerOpen(false),
+        selectedDish,
+        openDishModal: (dish) => setSelectedDish(dish),
+        closeDishModal: () => setSelectedDish(null),
+        flyItems,
+        triggerFly,
+        removeFlyItem,
+        bagBumpKey,
+        triggerBagBump,
+        addToCart,
+        removeFromCart,
+        updateQuantity,
+        toggleWishlist,
+        setLocalSession,
+        logout,
+      }}
+    >
       {children}
     </StoreContext.Provider>
   );

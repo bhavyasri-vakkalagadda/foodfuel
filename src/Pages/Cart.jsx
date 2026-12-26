@@ -1,86 +1,155 @@
 import React, { useContext } from 'react';
 import { Link } from 'react-router-dom';
-import { StoreContext } from '../StoreContext';
+import { StoreContext } from '../storeContext';
+import { parsePrice, formatPrice, formatMoney, DELIVERY_FEE } from '../utils/price';
+import fallbackFoodImg from '../assets/chocolate.jpg';
+import { BagIcon, PlusIcon, MinusIcon, TrashIcon, ArrowUpRightIcon, LockIcon } from '../component/Icons';
 import './Cart.css';
 
 function Cart() {
-  const { cart, updateQuantity, removeFromCart } = useContext(StoreContext);
+  const { cart, currentUser, updateQuantity, removeFromCart } = useContext(StoreContext);
 
-  const calculateTotal = () => {
-    return cart.reduce((total, item) => {
-      const priceVal = parseFloat(item.price.replace(/[^0-9.]/g, ''));
-      return total + (isNaN(priceVal) ? 0 : priceVal * item.quantity);
-    }, 0);
-  };
+  const subtotal = cart.reduce((total, item) => total + parsePrice(item.price) * item.quantity, 0);
+  const deliveryFee = subtotal > 0 ? DELIVERY_FEE : 0;
+  const totalAmount = subtotal + deliveryFee;
+  const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  if (!currentUser) {
+    return (
+      <div className="ff-cart-page">
+        <div className="ff-container">
+          <div className="ff-empty-state">
+            <div className="ff-empty-icon">
+              <LockIcon size={26} />
+            </div>
+            <h2>Sign in to view your bag.</h2>
+            <p>Please sign in or create an account before adding items to your cart.</p>
+            <Link to="/Auth" className="ff-btn ff-btn-primary">
+              Sign In <ArrowUpRightIcon size={15} />
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="cart-page">
-      <div className="cart-container">
-        <h1 className="cart-title">Your Sweet Cart</h1>
-        
+    <div className="ff-cart-page">
+      <div className="ff-container">
+        <div className="ff-page-top">
+          <div>
+            <span className="ff-eyebrow">
+              <span className="ff-eyebrow-dot" />
+              FOODFUEL · GOOD THINGS INSIDE
+            </span>
+            <h1>
+              Your <em>bag.</em>{' '}
+              {totalCount > 0 && <span className="ff-page-count">({totalCount})</span>}
+            </h1>
+          </div>
+          {cart.length > 0 && (
+            <Link to="/Menu" className="ff-btn ff-btn-secondary">
+              Add More Dishes <ArrowUpRightIcon size={14} />
+            </Link>
+          )}
+        </div>
+
         {cart.length === 0 ? (
-          <div className="empty-cart">
-            <div className="empty-cart-icon">🛒</div>
-            <h2 className="empty-cart-title">Your cart is empty</h2>
-            <p className="empty-cart-text">Looks like you haven't added any sweet treats yet.</p>
-            <Link to="/Menu">
-              <button className="explore-btn">
-                Explore Our Menu
-              </button>
+          <div className="ff-empty-state">
+            <div className="ff-empty-icon">
+              <BagIcon size={28} />
+            </div>
+            <h2>Nothing packed yet.</h2>
+            <p>Looks like you haven&apos;t added any savoury bites or sweet treats to your bag.</p>
+            <Link to="/Menu" className="ff-btn ff-btn-primary">
+              Explore Menu <ArrowUpRightIcon size={15} />
             </Link>
           </div>
         ) : (
-          <div className="cart-items-wrapper">
-            <div className="cart-list">
-              {cart.map((item, index) => (
-                <div key={item.id} className="cart-item">
-                  <div className="cart-item-info">
-                    <img src={item.img} alt={item.name} className="cart-item-img" />
-                    <div>
-                      <h3 className="cart-item-name">{item.name}</h3>
-                      <p className="cart-item-price">{item.price}</p>
+          <div className="ff-cart-layout">
+            <div className="ff-cart-list">
+              {cart.map((item) => {
+                const lineTotal = parsePrice(item.price) * item.quantity;
+                return (
+                  <div key={item.id} className="ff-cart-item">
+                    <img
+                      src={item.img}
+                      alt={item.name}
+                      className="ff-cart-item-img"
+                      onError={(e) => {
+                        e.currentTarget.src = fallbackFoodImg;
+                      }}
+                    />
+
+                    <div className="ff-cart-item-info">
+                      {item.type && (
+                        <span className="ff-cart-item-cat">{item.type.toUpperCase()}</span>
+                      )}
+                      <h3>{item.name}</h3>
+                      <p className="ff-cart-unit-price">Unit price: {formatPrice(item.price)}</p>
+                    </div>
+
+                    <div className="ff-cart-item-controls">
+                      <div className="ff-qty-stepper">
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                          aria-label={`Decrease ${item.name} quantity`}
+                        >
+                          <MinusIcon size={13} />
+                        </button>
+                        <span>{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                          aria-label={`Increase ${item.name} quantity`}
+                        >
+                          <PlusIcon size={13} />
+                        </button>
+                      </div>
+
+                      <div className="ff-cart-line-total">{formatMoney(lineTotal)}</div>
+
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.id)}
+                        className="ff-remove-icon-btn"
+                        aria-label={`Remove ${item.name}`}
+                        title="Remove Item"
+                      >
+                        <TrashIcon size={16} />
+                      </button>
                     </div>
                   </div>
-                  
-                  <div className="cart-item-actions">
-                    <div className="quantity-control">
-                      <button 
-                        onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                        className="quantity-btn"
-                      >
-                        -
-                      </button>
-                      <span className="quantity-value">{item.quantity}</span>
-                      <button 
-                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                        className="quantity-btn"
-                      >
-                        +
-                      </button>
-                    </div>
-                    <button 
-                      onClick={() => removeFromCart(item.id)}
-                      className="remove-btn"
-                      title="Remove Item"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
-                    </button>
-                  </div>
+                );
+              })}
+            </div>
+
+            <aside className="ff-cart-summary">
+              <span className="ff-summary-eyebrow">ORDER SUMMARY</span>
+              <h2>Bag totals.</h2>
+              <div className="ff-summary-rows">
+                <div className="ff-summary-row">
+                  <span>Items ({totalCount})</span>
+                  <span>{formatMoney(subtotal)}</span>
                 </div>
-              ))}
-            </div>
-            
-            <div className="cart-summary">
-              <div>
-                <p className="total-label">Total Amount</p>
-                <h2 className="total-amount">${calculateTotal().toFixed(2)}</h2>
+                <div className="ff-summary-row">
+                  <span>Delivery</span>
+                  <span>{formatMoney(deliveryFee)}</span>
+                </div>
+                <div className="ff-summary-divider" />
+                <div className="ff-summary-row is-total">
+                  <span>Total</span>
+                  <strong>{formatMoney(totalAmount)}</strong>
+                </div>
               </div>
-              <Link to="/Checkout">
-                <button className="checkout-btn">
-                  Proceed to Checkout
-                </button>
+
+              <Link to="/Checkout" className="ff-btn ff-btn-primary ff-checkout-cta">
+                <span>Continue to checkout</span>
+                <ArrowUpRightIcon size={16} />
               </Link>
-            </div>
+              <p className="ff-summary-note">Made fresh to order · at your door in ~20 min</p>
+            </aside>
           </div>
         )}
       </div>

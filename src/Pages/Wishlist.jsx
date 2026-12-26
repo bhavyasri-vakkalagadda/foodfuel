@@ -1,57 +1,60 @@
 import React, { useContext } from 'react';
-import { Link } from 'react-router-dom';
-import { StoreContext } from '../StoreContext';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { StoreContext } from '../storeContext';
+import DishCard from '../component/DishCard';
+import { HeartIcon, ArrowUpRightIcon, BagIcon } from '../component/Icons';
 import './Wishlist.css';
 
 function Wishlist() {
-  const { wishlist, toggleWishlist, addToCart } = useContext(StoreContext);
+  const { wishlist, addToCart, currentUser, showToast } = useContext(StoreContext);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleMoveAllToBag = () => {
+    if (!currentUser) {
+      showToast('Please sign in to add food to your bag.', 'auth');
+      navigate('/Auth', { state: { from: `${location.pathname}${location.search}` } });
+      return;
+    }
+    wishlist.forEach((item) => addToCart(item));
+  };
 
   return (
-    <div className="wishlist-page">
-      <div className="wishlist-container">
-        <h1>Your Sweet Wishlist</h1>
-        
+    <div className="ff-wishlist-page">
+      <div className="ff-container">
+        <div className="ff-page-top">
+          <div>
+            <span className="ff-eyebrow">
+              <span className="ff-eyebrow-dot" />
+              YOUR FOODFUEL · SAVED
+            </span>
+            <h1>
+              Saved <em>favourites.</em>{' '}
+              {wishlist.length > 0 && <span className="ff-page-count">({wishlist.length})</span>}
+            </h1>
+          </div>
+          {wishlist.length > 0 && (
+            <button type="button" className="ff-btn ff-btn-pine" onClick={handleMoveAllToBag}>
+              <BagIcon size={15} /> Add all to bag
+            </button>
+          )}
+        </div>
+
         {wishlist.length === 0 ? (
-          <div className="empty-wishlist">
-            <span className="empty-icon">💝</span>
-            <h2>Your wishlist is empty</h2>
-            <p>Save your favorite treats for later and they'll appear here!</p>
-            <Link to="/Menu">
-              <button className="explore-btn">Explore Our Menu</button>
+          <div className="ff-empty-state">
+            <div className="ff-empty-icon">
+              <HeartIcon size={26} />
+            </div>
+            <h2>No saved favourites yet.</h2>
+            <p>Tap the heart icon on any dish or dessert to keep your go-to cravings close.</p>
+            <Link to="/Menu" className="ff-btn ff-btn-primary">
+              Browse Menu <ArrowUpRightIcon size={15} />
             </Link>
           </div>
         ) : (
-          <div className="wishlist-grid">
+          <div className="ff-wishlist-grid">
             {wishlist.map((item) => (
-              <div key={item.id} className="wishlist-card">
-                <button 
-                  className="remove-wishlist-btn" 
-                  onClick={() => toggleWishlist(item)}
-                  aria-label="Remove from wishlist"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                </button>
-                
-                <div className="wishlist-card-img-container">
-                  <div 
-                    className="wishlist-card-img" 
-                    style={{ backgroundImage: `url(${item.img})` }}
-                  ></div>
-                </div>
-                
-                <div className="wishlist-card-content">
-                  <h3>{item.name}</h3>
-                  <div className="wishlist-card-bottom">
-                    <span className="wishlist-price">{item.price}</span>
-                    <button 
-                      className="add-to-cart-btn" 
-                      onClick={() => addToCart(item)}
-                    >
-                      Add to Cart
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <DishCard key={item.id} item={item} />
             ))}
           </div>
         )}

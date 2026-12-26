@@ -1,115 +1,149 @@
-.franchise-page {
-  background-color: var(--bg-color);
-  min-height: 100vh;
-  padding-bottom: 100px;
+.ff-franchise-page {
+  padding: 52px 0 88px;
 }
 
-.franchise-hero {
-  height: 400px;
-  background: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url("https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?q=80&w=1200&auto=format&fit=crop");
-  background-size: cover;
-  background-position: center;
+.ff-franchise-section {
+  padding-top: 68px;
+}
+
+.ff-benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.ff-benefit-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px 34px 16px 16px;
+  padding: 28px;
+  box-shadow: var(--shadow-xs);
+}
+
+.ff-benefit-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--secondary-soft);
+  color: var(--pine);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.ff-benefit-card h3 {
+  font-size: 1.4rem;
+  color: var(--pine);
+  margin-bottom: 8px;
+}
+
+.ff-benefit-card p {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.ff-roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.ff-roadmap-step {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px;
+}
+
+.ff-roadmap-num {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--tomato);
+  background: var(--primary-soft);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  margin-bottom: 14px;
+}
+
+.ff-roadmap-step h3 {
+  font-size: 1.25rem;
+  color: var(--pine);
+  margin-bottom: 6px;
+}
+
+.ff-roadmap-step p {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.ff-franchise-inquiry {
+  margin-top: 72px;
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 44px;
+  align-items: start;
+}
+
+.ff-inquiry-copy h2 {
+  font-size: clamp(2rem, 3.6vw, 2.9rem);
+  line-height: 1;
+  color: var(--pine);
+  margin: 14px 0 14px;
+}
+
+.ff-inquiry-copy h2 em {
+  color: var(--tomato);
+  font-style: italic;
+}
+
+.ff-inquiry-copy p {
+  color: var(--muted);
+  max-width: 400px;
+}
+
+.ff-paper-form-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px 38px 16px 16px;
+  padding: 32px;
+  box-shadow: var(--shadow-sm);
+}
+
+.ff-inquiry-form {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  color: white;
-  padding: 0 20px;
 }
 
-.hero-title {
-  font-size: 3.5rem;
+.ff-inquire-submit {
+  width: 100%;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.ff-inquiry-success {
+  text-align: center;
+  padding: 32px 20px;
+  color: var(--success);
+}
+
+.ff-inquiry-success h3 {
+  color: var(--pine);
+  font-size: 1.6rem;
+  margin: 12px 0 8px;
+}
+
+.ff-inquiry-success p {
+  color: var(--muted);
   margin-bottom: 20px;
 }
 
-.hero-desc {
-  font-size: 1.4rem;
-  max-width: 700px;
-}
-
-.franchise-container {
-  padding: 80px 5%;
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-.section-header {
-  text-align: center;
-  margin-bottom: 60px;
-}
-
-.section-title {
-  font-size: 2.5rem;
-  color: var(--text-color);
-}
-
-.section-divider {
-  width: 80px;
-  height: 4px;
-  background: var(--primary);
-  margin: 20px auto;
-}
-
-.benefits-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 40px;
-}
-
-.benefit-card {
-  background: var(--card-bg);
-  padding: 40px;
-  border-radius: 25px;
-  box-shadow: var(--card-shadow);
-  border-bottom: 4px solid var(--secondary);
-  transition: var(--transition);
-}
-
-.benefit-card:hover {
-  transform: translateY(-10px);
-}
-
-.benefit-icon {
-  font-size: 2.5rem;
-  margin-bottom: 20px;
-}
-
-.benefit-title {
-  margin-bottom: 15px;
-}
-
-.benefit-desc {
-  color: var(--muted-text);
-}
-
-.inquiry-section {
-  marginTop: 80px;
-  background: var(--card-bg);
-  padding: 60px;
-  border-radius: 30px;
-  color: var(--text-color);
-  text-align: center;
-}
-
-.inquiry-title {
-  font-size: 2.5rem;
-  margin-bottom: 20px;
-}
-
-.inquiry-desc {
-  font-size: 1.2rem;
-  color: var(--muted-text);
-  margin-bottom: 40px;
-}
-
-.inquire-btn {
-  padding: 20px 50px;
-  border-radius: 50px;
-  border: none;
-  background: var(--primary);
-  color: white;
-  font-size: 1.1rem;
-  font-weight: bold;
-  cursor: pointer;
+@media (max-width: 960px) {
+  .ff-benefits-grid,
+  .ff-roadmap-grid,
+  .ff-franchise-inquiry {
+    grid-template-columns: 1fr;
+  }
 }

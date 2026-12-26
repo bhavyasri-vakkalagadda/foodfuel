@@ -1,0 +1,286 @@
+.ff-ref-card {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ff-ref-card:hover {
+  transform: translateY(-3px);
+}
+
+.ff-ref-media {
+  position: relative;
+  aspect-ratio: 4 / 3.1;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  margin-bottom: 14px;
+}
+
+.ff-ref-media-trigger {
+  width: 100%;
+  height: 100%;
+  border: none;
+  padding: 0;
+  background: transparent;
+  display: block;
+  cursor: pointer;
+  position: relative;
+}
+
+.ff-ref-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ff-ref-card:hover .ff-ref-media img {
+  transform: scale(1.05);
+}
+
+.ff-ref-media-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 52%, rgba(13, 48, 39, 0.72) 100%);
+  pointer-events: none;
+}
+
+.ff-ref-tag {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #fff9ef;
+  z-index: 2;
+}
+
+.ff-ref-wish {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(251, 249, 243, 0.94);
+  color: var(--pine);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: 0 4px 12px rgba(13, 48, 39, 0.14);
+  transition: transform 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.ff-ref-wish:hover {
+  transform: scale(1.08);
+  color: var(--tomato);
+}
+
+.ff-ref-wish.is-active {
+  color: var(--tomato);
+  background: #ffffff;
+}
+
+.ff-ref-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.ff-ref-cat {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.ff-ref-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.ff-ref-title-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--serif);
+  font-size: 1.32rem;
+  line-height: 1.15;
+  color: var(--pine);
+  transition: color 0.2s ease;
+}
+
+.ff-ref-title-btn:hover {
+  color: var(--tomato);
+}
+
+.ff-ref-price {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--pine);
+  white-space: nowrap;
+}
+
+.ff-ref-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.ff-ref-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+}
+
+.ff-ref-rating svg {
+  color: var(--gold);
+}
+
+/* Exact Add-to-bag bar matching reference */
+.ff-add-bar {
+  margin-top: auto;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--pine);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
+}
+
+.ff-add-plus {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--pine);
+  color: #fff9ef;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.22s ease, transform 0.22s ease;
+}
+
+.ff-add-bar:hover,
+.ff-add-bar.is-in-bag {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: var(--cream);
+}
+
+.ff-add-bar:hover .ff-add-plus,
+.ff-add-bar.is-in-bag .ff-add-plus {
+  background: var(--tomato);
+  transform: scale(1.06);
+}
+
+/* Inline Quantity Stepper replacing Add to bag button once item is added */
+.ff-card-qty-bar {
+  margin-top: auto;
+  width: 100%;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--pine);
+  color: var(--cream);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  animation: ff-qty-morph 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ff-qty-morph {
+  from {
+    opacity: 0.7;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ff-qty-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.2s ease;
+}
+
+.ff-qty-circle:active {
+  transform: scale(0.9);
+}
+
+.ff-qty-circle.is-minus {
+  background: rgba(244, 241, 231, 0.16);
+  color: var(--cream);
+}
+
+.ff-qty-circle.is-minus:hover {
+  background: rgba(244, 241, 231, 0.28);
+}
+
+.ff-qty-circle.is-plus {
+  background: var(--tomato);
+  color: #fff9ef;
+}
+
+.ff-qty-circle.is-plus:hover {
+  background: var(--tomato-hover);
+  transform: scale(1.06);
+}
+
+.ff-qty-readout {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  animation: ff-num-pop 0.22s ease;
+}
+
+.ff-qty-readout strong {
+  font-size: 14px;
+  color: var(--gold);
+}
+
+@keyframes ff-num-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

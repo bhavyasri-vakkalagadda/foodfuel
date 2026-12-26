@@ -1,0 +1,131 @@
+.ff-corner-user {
+  padding: 16px 0 24px;
+}
+
+.ff-corner-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  color: var(--pine);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+.ff-corner-hello {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.ff-corner-user h3 {
+  font-family: var(--serif);
+  font-size: 1.8rem;
+  line-height: 1.05;
+  color: var(--pine);
+  margin-bottom: 8px;
+}
+
+.ff-corner-email {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.ff-corner-links {
+  border-top: 1px solid var(--line);
+  margin-bottom: 22px;
+}
+
+.ff-corner-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 4px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.2s ease, padding-left 0.2s ease;
+}
+
+.ff-corner-row:hover {
+  color: var(--tomato);
+  padding-left: 8px;
+}
+
+.ff-corner-row.is-admin {
+  color: var(--tomato);
+  font-weight: 700;
+}
+
+.ff-corner-row-left,
+.ff-corner-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ff-corner-row-left svg {
+  color: var(--tomato);
+}
+
+.ff-corner-row-right {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.ff-corner-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 22px;
+}
+
+.ff-corner-note svg {
+  color: var(--tomato);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ff-corner-note strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--pine);
+}
+
+.ff-corner-note span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.ff-corner-signout {
+  padding: 8px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pine);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.ff-corner-signout:hover {
+  background: var(--pine);
+  color: var(--cream);
+}

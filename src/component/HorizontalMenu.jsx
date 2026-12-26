@@ -1,56 +1,75 @@
-import React, { useState, useContext, useEffect } from 'react';
-import { StoreContext } from '../StoreContext';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { db } from '../firebase';
 import { collection, getDocs, orderBy, query } from 'firebase/firestore';
 import { menuItems as localMenuItems } from '../menuSeed';
+import { parsePrice } from '../utils/price';
+import DishCard from './DishCard';
+import { SearchIcon, CloseIcon } from './Icons';
 import './HorizontalMenu.css';
 
 const categories = [
-  { name: "All" },
-  { name: "Ice Creams"},
-  { name: "Sundaes" },
-  { name: "Waffles" },
-  { name: "Shakes" },
-  { name: "Cakes" },
-  { name: "Smoothies" },
-  { name: "Shawarma"},
-  { name: "Starters"},
-  { name: "Pizzas"},
+  'All',
+  'Ice Creams',
+  'Sundaes',
+  'Waffles',
+  'Shakes',
+  'Cakes',
+  'Desserts',
+  'Smoothies',
+  'Shawarma',
+  'Starters',
+  'Pizzas',
 ];
 
 function HorizontalMenu() {
-  const [activeCategory, setActiveCategory] = useState('All');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialCat = searchParams.get('category');
+  const validInitialCat = categories.includes(initialCat) ? initialCat : 'All';
+
+  const [activeCategory, setActiveCategory] = useState(validInitialCat);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('featured');
   const [menuItems, setMenuItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const { addToCart, toggleWishlist, wishlist } = useContext(StoreContext);
+
+  useEffect(() => {
+    const paramCat = searchParams.get('category');
+    if (paramCat && categories.includes(paramCat)) {
+      setActiveCategory(paramCat);
+    } else if (!paramCat) {
+      setActiveCategory('All');
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     const fetchItems = async () => {
       try {
         const querySnapshot = await getDocs(query(collection(db, 'menuItems'), orderBy('id', 'asc')));
-        const items = querySnapshot.docs.map(doc => ({
-          ...doc.data(),
-          docId: doc.id
+        const items = querySnapshot.docs.map((docSnap) => ({
+          ...docSnap.data(),
+          docId: docSnap.id,
         }));
         if (items.length > 0) {
           setMenuItems(items);
         } else {
-          console.warn("Firestore menuItems collection is empty. Falling back to local list.");
           const localOutOfStock = JSON.parse(localStorage.getItem('localOutOfStockIds') || '[]');
-          const itemsWithLocalStock = localMenuItems.map(i => ({
-            ...i,
-            outOfStock: localOutOfStock.includes(i.id)
-          }));
-          setMenuItems(itemsWithLocalStock);
+          setMenuItems(
+            localMenuItems.map((i) => ({
+              ...i,
+              outOfStock: localOutOfStock.includes(i.id),
+            }))
+          );
         }
       } catch (error) {
-        console.error("Error fetching menu items, falling back to local list:", error);
+        console.error('Error fetching menu items, falling back to local list:', error);
         const localOutOfStock = JSON.parse(localStorage.getItem('localOutOfStockIds') || '[]');
-        const itemsWithLocalStock = localMenuItems.map(i => ({
-          ...i,
-          outOfStock: localOutOfStock.includes(i.id)
-        }));
-        setMenuItems(itemsWithLocalStock);
+        setMenuItems(
+          localMenuItems.map((i) => ({
+            ...i,
+            outOfStock: localOutOfStock.includes(i.id),
+          }))
+        );
       } finally {
         setLoading(false);
       }
@@ -58,71 +77,150 @@ function HorizontalMenu() {
     fetchItems();
   }, []);
 
-  const filteredItems = (activeCategory === 'All' 
-    ? menuItems 
-    : menuItems.filter(item => item.type === activeCategory)
-  ).filter(item => !item.outOfStock);
+  const availableItems = useMemo(
+    () => menuItems.filter((item) => !item.outOfStock),
+    [menuItems]
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts = { All: availableItems.length };
+    availableItems.forEach((item) => {
+      counts[item.type] = (counts[item.type] || 0) + 1;
+    });
+    return counts;
+  }, [availableItems]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const byCat =
+      activeCategory === 'All'
+        ? availableItems
+        : availableItems.filter((item) => item.type === activeCategory);
+
+    const bySearch = q
+      ? byCat.filter(
+          (item) =>
+            item.name?.toLowerCase().includes(q) || item.type?.toLowerCase().includes(q)
+        )
+      : byCat;
+
+    const list = [...bySearch];
+    if (sortBy === 'price-asc') {
+      list.sort((a, b) => parsePrice(a.price) - parsePrice(b.price));
+    } else if (sortBy === 'price-desc') {
+      list.sort((a, b) => parsePrice(b.price) - parsePrice(a.price));
+    } else if (sortBy === 'name-asc') {
+      list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    }
+    return list;
+  }, [availableItems, activeCategory, searchQuery, sortBy]);
+
+  const handleCategorySelect = (cat) => {
+    setActiveCategory(cat);
+    if (cat === 'All') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ category: cat });
+    }
+  };
 
   if (loading) {
     return (
-      <div className="horizontal-menu-container">
-        <div style={{ textAlign: 'center', padding: '50px' }}>
-          <h3>Loading our delicious menu...</h3>
-          <div className="spinner"></div>
+      <div className="ff-container ff-menu-body">
+        <div className="ff-menu-grid">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="ff-menu-skeleton-card">
+              <div className="ff-skeleton ff-skel-img" />
+              <div className="ff-skel-body">
+                <div className="ff-skeleton ff-skel-line" />
+                <div className="ff-skeleton ff-skel-line short" />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="horizontal-menu-container">
-      <div className="category-scroll-wrapper">
-        <ul className="category-list">
-          {categories.map((cat, index) => (
-            <li 
-              key={index} 
-              className={`category-item ${activeCategory === cat.name ? 'active' : ''}`}
-              onClick={() => setActiveCategory(cat.name)}
+    <div className="ff-container ff-menu-body">
+      <div className="ff-menu-controls">
+        <div className="ff-menu-tabs" role="tablist" aria-label="Menu categories">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === cat}
+              className={`ff-menu-tab ${activeCategory === cat ? 'active' : ''}`}
+              onClick={() => handleCategorySelect(cat)}
             >
-              <span className="category-icon">{cat.icon}</span>
-              {cat.name}
-            </li>
+              <span>{cat}</span>
+              <span className="ff-menu-tab-count">{categoryCounts[cat] || 0}</span>
+            </button>
           ))}
-        </ul>
+        </div>
+
+        <div className="ff-menu-right-tools">
+          <div className="ff-menu-search">
+            <SearchIcon size={15} />
+            <input
+              id="menu-page-search"
+              name="menuPageSearch"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search something good..."
+              aria-label="Search menu"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="ff-menu-search-clear"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+              >
+                <CloseIcon size={14} />
+              </button>
+            )}
+          </div>
+
+          <select
+            className="ff-menu-sort"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            aria-label="Sort menu items"
+          >
+            <option value="featured">Featured</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
+            <option value="name-asc">Name: A to Z</option>
+          </select>
+        </div>
       </div>
 
-      <div className="menu-grid">
-        {filteredItems.map(item => {
-          const isWishlisted = wishlist.some(w => w.id === item.id);
-          return (
-            <div key={item.docId || item.id} className="menu-card">
-              <div className="menu-card-img-container">
-                <div className="menu-card-img" style={{ backgroundImage: `url(${item.img})` }}></div>
-                <span className="menu-badge">{item.type}</span>
-                <button 
-                  className={`wishlist-btn ${isWishlisted ? 'active' : ''}`}
-                  onClick={() => toggleWishlist(item)}
-                  aria-label="Toggle wishlist"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill={isWishlisted ? "red" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-                </button>
-              </div>
-              <div className="menu-card-content">
-                <h3>{item.name}</h3>
-                <div className="menu-card-bottom">
-                  <span className="menu-price">{item.price}</span>
-                  <button className="add-btn" aria-label="Add to bag" onClick={() => addToCart(item)}>+</button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        {filteredItems.length === 0 && (
-          <div className="no-items">
-            <p>No items found for this category yet!</p>
-          </div>
-        )}
-      </div>
+      {filteredItems.length === 0 ? (
+        <div className="ff-empty-state">
+          <h2>No matching dishes</h2>
+          <p>Try clearing your search or picking another category above.</p>
+          <button
+            type="button"
+            className="ff-btn ff-btn-primary"
+            onClick={() => {
+              setSearchQuery('');
+              handleCategorySelect('All');
+            }}
+          >
+            Reset Filters
+          </button>
+        </div>
+      ) : (
+        <div className="ff-menu-grid">
+          {filteredItems.map((item) => (
+            <DishCard key={item.docId || item.id} item={item} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

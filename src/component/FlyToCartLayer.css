@@ -1,0 +1,65 @@
+.ff-fly-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2500;
+  perspective: 1000px;
+  overflow: hidden;
+}
+
+.ff-flying-card {
+  position: fixed;
+  border-radius: 16px;
+  background: var(--paper);
+  border: 2px solid var(--gold);
+  box-shadow: 0 22px 44px rgba(13, 48, 39, 0.28);
+  padding: 6px;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+  will-change: transform, opacity;
+  overflow: hidden;
+}
+
+.ff-flying-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+  overflow: hidden;
+  position: relative;
+  background: var(--pine);
+}
+
+.ff-flying-inner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ff-flying-meta {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 20px 10px 8px;
+  background: linear-gradient(180deg, transparent 0%, rgba(13, 48, 39, 0.88) 100%);
+  color: var(--cream);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ff-flying-stamp {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+}
+
+.ff-flying-meta strong {
+  font-family: var(--serif);
+  font-size: 0.92rem;
+  font-weight: 400;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

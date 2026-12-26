@@ -1,80 +1,225 @@
-.herosec {
-  width: 90%;
-  max-width: 1400px;
-  margin: 40px auto;
-  border-radius: 30px;
+.ff-video-hero {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 80px);
+  height: calc(100svh - 80px);
+  min-height: 560px;
+  max-height: 980px;
+  background: #f2f0e6;
   overflow: hidden;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.15);
-  position: relative;
-  height: 600px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
-.swiper {
+/* Full-fit edge-to-edge video filling 100% of the section */
+.ff-video-zone {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.swiper-slide {
+.ff-video-frame {
+  position: relative;
   width: 100%;
   height: 100%;
-  position: relative;
+  overflow: hidden;
 }
 
-.img4 {
+.ff-hero-video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 8s linear;
+  object-position: center 50%;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  display: block;
 }
 
-.swiper-slide-active .img4 {
-  transform: scale(1.1);
+.ff-hero-video.is-ready {
+  opacity: 1;
 }
 
-/* Custom Navigation */
-.swiper-button-next,
-.swiper-button-prev {
-  color: white !important;
-  width: 50px;
-  height: 50px;
-  background: rgba(0, 0, 0, 0.3);
+/* Minimal soft bottom scrim only for crisp text contrast when heading reveals */
+.ff-video-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    transparent 68%,
+    rgba(242, 240, 230, 0.55) 86%,
+    rgba(242, 240, 230, 0.88) 100%
+  );
+}
+
+/* Initial Scroll Prompt & Revealed Heading/CTA floating cleanly at bottom */
+.ff-video-caption-zone {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  padding: 20px 24px clamp(26px, 4.5vh, 44px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ff-scroll-cue {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(28px, 5vh, 48px);
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: rgba(251, 249, 243, 0.94);
   backdrop-filter: blur(10px);
-  border-radius: 50%;
-}
-.swiper-button-next::after,
-.swiper-button-prev::after {
-  font-size: 20px !important;
+  border: 1px solid var(--line);
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  white-space: nowrap;
 }
 
-@media (max-width: 1024px) {
-  .herosec {
-    height: 500px;
+.ff-scroll-cue-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tomato);
+  box-shadow: 0 0 0 4px rgba(231, 92, 61, 0.14);
+}
+
+.ff-scroll-cue-arrow {
+  color: var(--tomato);
+  font-size: 14px;
+  animation: ff-cue-bounce 1.6s ease-in-out infinite;
+}
+
+@keyframes ff-cue-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+.ff-video-text-stack {
+  max-width: 860px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.ff-video-headline {
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: clamp(1.45rem, 2.9vw, 2.45rem);
+  line-height: 1.1;
+  letter-spacing: -0.032em;
+  color: var(--pine);
+  text-shadow: 0 2px 14px rgba(245, 242, 232, 0.92);
+  will-change: transform, opacity;
+}
+
+.ff-video-headline span {
+  color: var(--tomato);
+}
+
+.ff-video-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 28px;
+  border: none;
+  border-radius: 6px 20px;
+  background: var(--tomato);
+  color: #fff9ef;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 12px 26px rgba(231, 92, 61, 0.3);
+  transition: transform 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+  will-change: transform, opacity;
+}
+
+.ff-video-cta:hover {
+  background: var(--tomato-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 16px 32px rgba(231, 92, 61, 0.38);
+}
+
+.ff-video-cta:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.ff-video-cta-arrow {
+  font-size: 16px;
+  transition: transform 0.22s ease;
+}
+
+.ff-video-cta:hover .ff-video-cta-arrow {
+  transform: translateX(4px);
+}
+
+/* Tomato Ticker Ribbon */
+.ff-ticker {
+  background: var(--tomato);
+  color: #fff9ef;
+  padding: 12px 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ff-ticker-track {
+  display: inline-flex;
+  gap: 28px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  animation: ff-marquee 26s linear infinite;
+}
+
+@keyframes ff-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
   }
 }
 
 @media (max-width: 768px) {
-  .herosec {
-    width: 100%;
-    height: 350px;
-    margin: 10px auto 30px;
-    border-radius: 0;
+  .ff-video-hero {
+    min-height: 500px;
   }
 
-  .swiper-button-next,
-  .swiper-button-prev {
-    width: 35px;
-    height: 35px;
+  .ff-hero-video {
+    object-position: center 48%;
   }
 
-  .swiper-button-next::after,
-  .swiper-button-prev::after {
-    font-size: 14px !important;
+  .ff-video-caption-zone {
+    padding: 16px 18px 30px;
   }
 }
-
-@media (max-width: 480px) {
-  .herosec {
-    height: 280px;
-  }
-}
-

@@ -1,44 +1,87 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useMemo } from 'react';
 import { db } from '../firebase';
-import { collection, getDocs, doc, updateDoc, deleteDoc, addDoc } from 'firebase/firestore';
-import { StoreContext } from '../StoreContext';
+import { collection, getDocs, doc, updateDoc, deleteDoc, addDoc, onSnapshot } from 'firebase/firestore';
+import { StoreContext } from '../storeContext';
 import { Navigate } from 'react-router-dom';
+import { formatMoney, formatPrice, parsePrice } from '../utils/price';
+import { isValidImageUrl } from '../utils/validation';
+import { menuItems as localMenu, seedMenu, syncMenuToFirestore } from '../menuSeed';
+import fallbackFoodImg from '../assets/chocolate.jpg';
+import {
+  PackageIcon,
+  TrendingUpIcon,
+  ClockIcon,
+  CheckCircleIcon,
+  UsersIcon,
+  SearchIcon,
+  EditIcon,
+  TrashIcon,
+  AlertTriangleIcon,
+  PlusIcon,
+} from '../component/Icons';
 import './Admin.css';
 
+const MENU_CATEGORIES = [
+  'Ice Creams',
+  'Sundaes',
+  'Waffles',
+  'Shakes',
+  'Cakes',
+  'Desserts',
+  'Smoothies',
+  'Shawarma',
+  'Starters',
+  'Pizzas',
+];
+
+const ORDER_STATUSES = ['All', 'Pending', 'Preparing', 'Out for Delivery', 'Delivered', 'Cancelled'];
+
 function Admin() {
-  const [activeTab, setActiveTab] = useState('orders'); // 'orders', 'menu', or 'users'
+  const [activeTab, setActiveTab] = useState('orders');
   const [orders, setOrders] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [users, setUsers] = useState([]);
+  const [activeUserIds, setActiveUserIds] = useState(() => new Set());
+  const [wishlistCounts, setWishlistCounts] = useState({});
   const [loading, setLoading] = useState(true);
-  const { isAdmin, authLoading } = useContext(StoreContext);
-  // Menu Management form states
+  const { isAdmin, authLoading, showToast } = useContext(StoreContext);
+
+  const [orderStatusFilter, setOrderStatusFilter] = useState('All');
+  const [menuFormError, setMenuFormError] = useState('');
+  const [menuSearch, setMenuSearch] = useState('');
   const [isEditMode, setIsEditMode] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
-  const [menuForm, setMenuForm] = useState({ name: '', price: '', type: 'Ice Cream', img: '', outOfStock: false });
-  // Fetch all necessary data on mount
+  const [menuForm, setMenuForm] = useState({
+    name: '',
+    price: '',
+    type: 'Ice Creams',
+    img: '',
+    outOfStock: false,
+  });
+
   useEffect(() => {
     const fetchAllData = async () => {
       if (!isAdmin) return;
       setLoading(true);
       try {
-        // 1. Fetch Orders
         let ordersList = [];
         try {
           const ordersSnap = await getDocs(collection(db, 'orders'));
-          ordersList = ordersSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          ordersList = ordersSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
         } catch (err) {
-          console.warn("Could not fetch orders from Firestore:", err);
+          console.warn('Could not fetch orders from Firestore:', err);
         }
 
-        const localOrders = JSON.parse(localStorage.getItem('localOrders') || '[]').map(o => {
-          const d = o.timestamp?.seconds ? new Date(o.timestamp.seconds * 1000) : new Date(o.timestamp || Date.now());
+        const localOrders = JSON.parse(localStorage.getItem('localOrders') || '[]').map((o) => {
+          const d = o.timestamp?.seconds
+            ? new Date(o.timestamp.seconds * 1000)
+            : new Date(o.timestamp || Date.now());
           return {
             ...o,
             timestamp: {
               toDate: () => d,
-              seconds: Math.floor(d.getTime() / 1000)
-            }
+              seconds: Math.floor(d.getTime() / 1000),
+            },
           };
         });
 
@@ -50,64 +93,67 @@ function Admin() {
         });
         setOrders(allOrders);
 
-        // 2. Fetch Menu Items
         let menuList = [];
         try {
           const menuSnap = await getDocs(collection(db, 'menuItems'));
-          menuList = menuSnap.docs.map(doc => ({ ...doc.data(), docId: doc.id }));
+          menuList = menuSnap.docs.map((docSnap) => ({ ...docSnap.data(), docId: docSnap.id }));
         } catch (err) {
-          console.warn("Could not fetch menu items from Firestore:", err);
+          console.warn('Could not fetch menu items from Firestore:', err);
         }
 
         if (menuList.length === 0) {
           try {
-            const { seedMenu } = await import('../menuSeed');
             await seedMenu();
-            // Refetch menu items from Firestore
             const menuSnap = await getDocs(collection(db, 'menuItems'));
-            menuList = menuSnap.docs.map(doc => ({ ...doc.data(), docId: doc.id }));
+            menuList = menuSnap.docs.map((docSnap) => ({ ...docSnap.data(), docId: docSnap.id }));
           } catch (seedErr) {
-            console.error("Failed to seed menu items to Firestore, falling back to local:", seedErr);
-            const { menuItems: localMenu } = await import('../menuSeed');
+            console.error('Failed to seed menu items to Firestore, falling back to local:', seedErr);
             const localOutOfStockIds = JSON.parse(localStorage.getItem('localOutOfStockIds') || '[]');
-            menuList = localMenu.map(i => ({
+            menuList = localMenu.map((i) => ({
               ...i,
-              outOfStock: localOutOfStockIds.includes(i.id)
+              outOfStock: localOutOfStockIds.includes(i.id),
             }));
           }
         }
         menuList.sort((a, b) => (a.id || 0) - (b.id || 0));
         setMenuItems(menuList);
 
-        // 3. Fetch Users
         let usersList = [];
         try {
           const usersSnap = await getDocs(collection(db, 'users'));
-          usersList = usersSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          usersList = usersSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
         } catch (err) {
-          console.warn("Could not fetch users from Firestore:", err);
+          console.warn('Could not fetch users from Firestore:', err);
         }
 
-        const localUsers = JSON.parse(localStorage.getItem('localUsers') || '[]').map(u => {
+        const localUsers = JSON.parse(localStorage.getItem('localUsers') || '[]').map((u) => {
           const d = new Date(u.joinDate);
           return {
             ...u,
             id: u.uid,
             joinDate: {
-              toDate: () => d
-            }
+              toDate: () => d,
+            },
           };
         });
 
-        const allUsers = [...usersList, ...localUsers];
+        const byUid = new Map();
+        usersList.forEach((u) => {
+          const key = u.uid || u.id;
+          if (key) byUid.set(key, { ...u, id: key });
+        });
+        localUsers.forEach((u) => {
+          if (u.id && !byUid.has(u.id)) byUid.set(u.id, u);
+        });
+        const allUsers = Array.from(byUid.values());
         allUsers.sort((a, b) => {
-          const tA = a.joinDate?.toDate() || new Date(0);
-          const tB = b.joinDate?.toDate() || new Date(0);
+          const tA = a.joinDate?.toDate ? a.joinDate.toDate() : new Date(0);
+          const tB = b.joinDate?.toDate ? b.joinDate.toDate() : new Date(0);
           return tB - tA;
         });
         setUsers(allUsers);
       } catch (error) {
-        console.error("Error fetching admin data:", error);
+        console.error('Error fetching admin data:', error);
       } finally {
         setLoading(false);
       }
@@ -118,82 +164,161 @@ function Admin() {
     }
   }, [isAdmin, authLoading]);
 
-  // Order status transition handler
+  // Real-time Active Users & Wishlists listeners for Admin
+  useEffect(() => {
+    if (authLoading || !isAdmin) return undefined;
+
+    const unsubActive = onSnapshot(
+      collection(db, 'activeUsers'),
+      (snap) => {
+        const nextIds = new Set();
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          if (data?.isOnline !== false) {
+            nextIds.add(data?.uid || d.id);
+          }
+        });
+        setActiveUserIds(nextIds);
+      },
+      (err) => console.warn('Active users snapshot error:', err)
+    );
+
+    const unsubWishlists = onSnapshot(
+      collection(db, 'wishlists'),
+      (snap) => {
+        const counts = {};
+        snap.docs.forEach((d) => {
+          const items = d.data()?.items;
+          counts[d.id] = Array.isArray(items) ? items.length : 0;
+        });
+        setWishlistCounts(counts);
+      },
+      (err) => console.warn('Wishlists snapshot error:', err)
+    );
+
+    return () => {
+      unsubActive();
+      unsubWishlists();
+    };
+  }, [isAdmin, authLoading]);
+
+  const handleSyncMenuToCloud = async () => {
+    setLoading(true);
+    try {
+      const count = await syncMenuToFirestore();
+      const menuSnap = await getDocs(collection(db, 'menuItems'));
+      const synced = menuSnap.docs
+        .map((docSnap) => ({ ...docSnap.data(), docId: docSnap.id }))
+        .sort((a, b) => (a.id || 0) - (b.id || 0));
+      setMenuItems(synced);
+      showToast?.(`Synced ${count} INR dishes to Firebase`);
+    } catch (error) {
+      console.error('Error syncing menu to Firestore:', error);
+      alert('Failed to sync menu to Firebase. Check your Firestore rules/connection.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleStatusChange = async (orderId, newStatus) => {
     try {
       if (orderId.startsWith('local-')) {
         const localOrders = JSON.parse(localStorage.getItem('localOrders') || '[]');
-        const updatedLocal = localOrders.map(o => o.id === orderId ? { ...o, status: newStatus } : o);
+        const updatedLocal = localOrders.map((o) =>
+          o.id === orderId ? { ...o, status: newStatus } : o
+        );
         localStorage.setItem('localOrders', JSON.stringify(updatedLocal));
-        setOrders(orders.map(order => order.id === orderId ? { ...order, status: newStatus } : order));
+        setOrders(orders.map((order) => (order.id === orderId ? { ...order, status: newStatus } : order)));
+        showToast?.(`Order updated to ${newStatus}`);
         return;
       }
 
       const orderRef = doc(db, 'orders', orderId);
       await updateDoc(orderRef, { status: newStatus });
-      setOrders(orders.map(order => order.id === orderId ? { ...order, status: newStatus } : order));
+      setOrders(orders.map((order) => (order.id === orderId ? { ...order, status: newStatus } : order)));
+      showToast?.(`Order updated to ${newStatus}`);
     } catch (error) {
-      console.error("Error updating order status:", error);
-      alert("Failed to update status. Please try again.");
+      console.error('Error updating order status:', error);
+      alert('Failed to update status. Please try again.');
     }
   };
 
-  // Remove registered user handler
   const handleDeleteUser = async (userId) => {
-    if (!window.confirm("Are you sure you want to remove this user from the database?")) return;
+    if (!window.confirm('Are you sure you want to remove this user from the database?')) return;
     try {
       await deleteDoc(doc(db, 'users', userId));
-      setUsers(users.filter(u => u.id !== userId));
-      alert("User removed successfully.");
+      setUsers(users.filter((u) => u.id !== userId));
+      showToast?.('Member removed');
     } catch (error) {
-      console.error("Error removing user:", error);
-      alert("Failed to remove user.");
+      console.error('Error removing user:', error);
+      alert('Failed to remove user.');
     }
   };
 
-  // Menu Add Item handler
+  const validateMenuForm = () => {
+    if (menuForm.name.trim().length < 2) {
+      return 'Dish name must be at least 2 characters.';
+    }
+    if (parsePrice(menuForm.price) <= 0) {
+      return 'Please enter a valid price greater than ₹0.';
+    }
+    if (!isValidImageUrl(menuForm.img)) {
+      return 'Please enter a valid image URL starting with http:// or https://.';
+    }
+    return '';
+  };
+
   const handleAddItem = async (e) => {
     e.preventDefault();
+    const validationError = validateMenuForm();
+    if (validationError) {
+      setMenuFormError(validationError);
+      return;
+    }
+    setMenuFormError('');
     try {
       const newItemData = {
-        name: menuForm.name,
-        price: menuForm.price,
+        name: menuForm.name.trim(),
+        price: formatPrice(menuForm.price),
         type: menuForm.type,
-        img: menuForm.img,
+        img: menuForm.img.trim(),
         outOfStock: menuForm.outOfStock || false,
-        id: Date.now() // Unique numeric identifier for lists/carts
+        id: Date.now(),
       };
-      
+
       const docRef = await addDoc(collection(db, 'menuItems'), newItemData);
-      alert("Menu item added successfully!");
-      
       setMenuItems([...menuItems, { ...newItemData, docId: docRef.id }]);
       setMenuForm({ name: '', price: '', type: 'Ice Creams', img: '', outOfStock: false });
+      showToast?.(`${newItemData.name} added to menu`);
     } catch (error) {
-      console.error("Error adding item:", error);
-      alert("Failed to add menu item.");
+      console.error('Error adding item:', error);
+      alert('Failed to add menu item.');
     }
   };
 
-  // Menu Edit Item handler
   const handleEditItem = async (e) => {
     e.preventDefault();
     if (!editingItem) return;
+    const validationError = validateMenuForm();
+    if (validationError) {
+      setMenuFormError(validationError);
+      return;
+    }
+    setMenuFormError('');
 
     try {
       const updatedFields = {
-        name: menuForm.name,
-        price: menuForm.price,
+        name: menuForm.name.trim(),
+        price: formatPrice(menuForm.price),
         type: menuForm.type,
-        img: menuForm.img,
-        outOfStock: menuForm.outOfStock || false
+        img: menuForm.img.trim(),
+        outOfStock: menuForm.outOfStock || false,
       };
 
       if (editingItem.docId) {
         const itemRef = doc(db, 'menuItems', editingItem.docId);
         await updateDoc(itemRef, updatedFields);
       } else {
-        // LocalStorage fallback for editing seed items
         const localOutOfStock = JSON.parse(localStorage.getItem('localOutOfStockIds') || '[]');
         if (updatedFields.outOfStock) {
           if (!localOutOfStock.includes(editingItem.id)) {
@@ -207,38 +332,41 @@ function Admin() {
         }
         localStorage.setItem('localOutOfStockIds', JSON.stringify(localOutOfStock));
       }
-      alert("Menu item updated successfully!");
 
-      setMenuItems(menuItems.map(item => 
-        (item.docId && item.docId === editingItem.docId) || item.id === editingItem.id
-          ? { ...item, ...updatedFields } 
-          : item
-      ));
+      setMenuItems(
+        menuItems.map((item) =>
+          (item.docId && item.docId === editingItem.docId) || item.id === editingItem.id
+            ? { ...item, ...updatedFields }
+            : item
+        )
+      );
 
-      // Reset editing states
       setMenuForm({ name: '', price: '', type: 'Ice Creams', img: '', outOfStock: false });
       setEditingItem(null);
       setIsEditMode(false);
+      showToast?.('Menu item updated');
     } catch (error) {
-      console.error("Error updating item:", error);
-      alert("Failed to update menu item.");
+      console.error('Error updating item:', error);
+      alert('Failed to update menu item.');
     }
   };
 
-  // Menu Delete Item handler
   const handleDeleteMenuItem = async (docId) => {
-    if (!window.confirm("Are you sure you want to delete this menu item?")) return;
+    if (!docId) {
+      alert('Local seed items cannot be deleted directly without Firestore sync.');
+      return;
+    }
+    if (!window.confirm('Are you sure you want to delete this menu item?')) return;
     try {
       await deleteDoc(doc(db, 'menuItems', docId));
-      setMenuItems(menuItems.filter(item => item.docId !== docId));
-      alert("Menu item deleted successfully.");
+      setMenuItems(menuItems.filter((item) => item.docId !== docId));
+      showToast?.('Menu item deleted');
     } catch (error) {
-      console.error("Error deleting menu item:", error);
-      alert("Failed to delete menu item.");
+      console.error('Error deleting menu item:', error);
+      alert('Failed to delete menu item.');
     }
   };
 
-  // Toggle Out of Stock handler
   const handleToggleOutOfStock = async (item) => {
     try {
       const newStatus = !item.outOfStock;
@@ -246,7 +374,6 @@ function Admin() {
         const itemRef = doc(db, 'menuItems', item.docId);
         await updateDoc(itemRef, { outOfStock: newStatus });
       } else {
-        // LocalStorage fallback for toggling seed items
         const localOutOfStock = JSON.parse(localStorage.getItem('localOutOfStockIds') || '[]');
         if (newStatus) {
           if (!localOutOfStock.includes(item.id)) {
@@ -260,457 +387,666 @@ function Admin() {
         }
         localStorage.setItem('localOutOfStockIds', JSON.stringify(localOutOfStock));
       }
-      setMenuItems(menuItems.map(i => 
-        (i.docId && i.docId === item.docId) || i.id === item.id 
-          ? { ...i, outOfStock: newStatus } 
-          : i
-      ));
+      setMenuItems(
+        menuItems.map((i) =>
+          (i.docId && i.docId === item.docId) || i.id === item.id ? { ...i, outOfStock: newStatus } : i
+        )
+      );
     } catch (error) {
-      console.error("Error toggling stock status:", error);
-      alert("Failed to update stock status. Please try again.");
+      console.error('Error toggling stock status:', error);
+      alert('Failed to update stock status. Please try again.');
     }
   };
 
-  // Database Utilities: Reset Data
   const handleResetData = async () => {
-    const confirmation = window.prompt("WARNING: This will delete ALL orders and ALL member profiles (except yours). This cannot be undone. Type 'RESET' to confirm.");
+    const confirmation = window.prompt(
+      "WARNING: This will delete ALL orders and ALL member profiles (except yours). This cannot be undone. Type 'RESET' to confirm."
+    );
     if (confirmation !== 'RESET') return;
 
     setLoading(true);
     try {
-      // 1. Delete all Orders
       const orderSnap = await getDocs(collection(db, 'orders'));
-      const orderDeletions = orderSnap.docs.map(d => deleteDoc(doc(db, 'orders', d.id)));
-      
-      // 2. Delete all Wishlists
-      const wishlistSnap = await getDocs(collection(db, 'wishlists'));
-      const wishlistDeletions = wishlistSnap.docs.map(d => deleteDoc(doc(db, 'wishlists', d.id)));
+      const orderDeletions = orderSnap.docs.map((d) => deleteDoc(doc(db, 'orders', d.id)));
 
-      // 3. Delete all Users (Except Admin)
+      const wishlistSnap = await getDocs(collection(db, 'wishlists'));
+      const wishlistDeletions = wishlistSnap.docs.map((d) => deleteDoc(doc(db, 'wishlists', d.id)));
+
       const userSnap = await getDocs(collection(db, 'users'));
       const userDeletions = userSnap.docs
-        .filter(d => d.data().email !== 'v.bhavyasri2001@gmail.com')
-        .map(d => deleteDoc(doc(db, 'users', d.id)));
+        .filter((d) => d.data().email !== 'v.bhavyasri2001@gmail.com')
+        .map((d) => deleteDoc(doc(db, 'users', d.id)));
 
       await Promise.all([...orderDeletions, ...wishlistDeletions, ...userDeletions]);
-      
-      alert("Database Reset Successful! All customer data has been cleared.");
-      window.location.reload(); 
+      alert('Database Reset Successful! All customer data has been cleared.');
+      window.location.reload();
     } catch (error) {
-      console.error("Error resetting data:", error);
-      alert("Reset failed. Check console for details.");
+      console.error('Error resetting data:', error);
+      alert('Reset failed. Check console for details.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Database Utilities: Clean Duplicates
   const handleCleanDuplicates = async () => {
-    if (!window.confirm("This will scan the menu and remove duplicate items. Proceed?")) return;
+    if (!window.confirm('This will scan the menu and remove duplicate items. Proceed?')) return;
     setLoading(true);
     try {
       const snap = await getDocs(collection(db, 'menuItems'));
       const seen = new Set();
       const toDelete = [];
 
-      snap.docs.forEach(d => {
+      snap.docs.forEach((d) => {
         const name = d.data().name;
         if (!name || seen.has(name)) {
-          toDelete.push(d.id); 
+          toDelete.push(d.id);
         } else {
           seen.add(name);
         }
       });
 
       if (toDelete.length === 0) {
-        alert("No duplicates found! Your menu is already clean. ✅");
+        alert('No duplicates found! Your menu is already clean.');
         setLoading(false);
         return;
       }
 
-      await Promise.all(toDelete.map(docId => deleteDoc(doc(db, 'menuItems', docId))));
+      await Promise.all(toDelete.map((docId) => deleteDoc(doc(db, 'menuItems', docId))));
       alert(`Cleaned ${toDelete.length} duplicate item(s) from the menu!`);
       window.location.reload();
     } catch (error) {
-      console.error("Error cleaning duplicates:", error);
-      alert("Failed to clean duplicates.");
+      console.error('Error cleaning duplicates:', error);
+      alert('Failed to clean duplicates.');
     } finally {
       setLoading(false);
     }
   };
 
-  if (authLoading) return <div className="spinner" style={{margin: '100px auto'}}></div>;
-  if (!isAdmin) return <Navigate to="/Home" />;
+  const filteredOrders = useMemo(() => {
+    if (orderStatusFilter === 'All') return orders;
+    return orders.filter((o) => (o.status || 'Pending') === orderStatusFilter);
+  }, [orders, orderStatusFilter]);
 
-  // Calculate statistics values
+  const filteredMenu = useMemo(() => {
+    const q = menuSearch.trim().toLowerCase();
+    if (!q) return menuItems;
+    return menuItems.filter(
+      (i) => i.name?.toLowerCase().includes(q) || i.type?.toLowerCase().includes(q)
+    );
+  }, [menuItems, menuSearch]);
+
+  if (authLoading) {
+    return (
+      <div className="ff-admin-loading">
+        <div className="ff-spinner" />
+      </div>
+    );
+  }
+
+  if (!isAdmin) return <Navigate to="/Home" replace />;
+
   const totalRevenue = orders.reduce((sum, order) => {
-    if ((order.status || 'Pending').toLowerCase() === "cancelled") return sum; 
+    if ((order.status || 'Pending').toLowerCase() === 'cancelled') return sum;
     return sum + (parseFloat(order.total) || 0);
   }, 0);
 
-  const pendingOrders = orders.filter(o => (o.status || 'Pending') === 'Pending').length;
-  const deliveredOrders = orders.filter(o => o.status === 'Delivered').length;
-  const totalCustomers = users.length;
+  const pendingOrders = orders.filter((o) => (o.status || 'Pending') === 'Pending').length;
+  const deliveredOrders = orders.filter((o) => o.status === 'Delivered').length;
 
   return (
-    <div className="admin-page">
-      <div className="admin-container">
-        <h1>Admin Dashboard</h1>
+    <div className="ff-admin-page">
+      <div className="ff-container">
+        <div className="ff-admin-head">
+          <div>
+            <span className="ff-eyebrow">Operations</span>
+            <h1>Admin Control Center</h1>
+          </div>
 
-        <div className="admin-tabs">
-          <button 
-            className={`tab-btn ${activeTab === 'orders' ? 'active' : ''}`}
-            onClick={() => setActiveTab('orders')}
-          >
-            Orders
-          </button>
-          <button 
-            className={`tab-btn ${activeTab === 'menu' ? 'active' : ''}`}
-            onClick={() => setActiveTab('menu')}
-          >
-            Menu
-          </button>
-          <button 
-            className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`}
-            onClick={() => setActiveTab('users')}
-          >
-            Members
-          </button>
+          <div className="ff-admin-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'orders'}
+              className={activeTab === 'orders' ? 'active' : ''}
+              onClick={() => setActiveTab('orders')}
+            >
+              Orders ({orders.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'menu'}
+              className={activeTab === 'menu' ? 'active' : ''}
+              onClick={() => setActiveTab('menu')}
+            >
+              Menu ({menuItems.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'users'}
+              className={activeTab === 'users' ? 'active' : ''}
+              onClick={() => setActiveTab('users')}
+            >
+              Members ({users.length})
+            </button>
+          </div>
         </div>
 
+        {/* KPI Cards */}
+        <div className="ff-kpi-grid">
+          <div className="ff-kpi-card">
+            <div className="ff-kpi-icon">
+              <PackageIcon size={20} />
+            </div>
+            <div>
+              <span>Total Orders</span>
+              <strong>{orders.length}</strong>
+            </div>
+          </div>
+
+          <div className="ff-kpi-card">
+            <div className="ff-kpi-icon is-gold">
+              <TrendingUpIcon size={20} />
+            </div>
+            <div>
+              <span>Total Revenue</span>
+              <strong>{formatMoney(totalRevenue)}</strong>
+            </div>
+          </div>
+
+          <div className="ff-kpi-card">
+            <div className="ff-kpi-icon is-warn">
+              <ClockIcon size={20} />
+            </div>
+            <div>
+              <span>Pending Orders</span>
+              <strong>{pendingOrders}</strong>
+            </div>
+          </div>
+
+          <div className="ff-kpi-card">
+            <div className="ff-kpi-icon is-success">
+              <CheckCircleIcon size={20} />
+            </div>
+            <div>
+              <span>Delivered</span>
+              <strong>{deliveredOrders}</strong>
+            </div>
+          </div>
+
+          <div className="ff-kpi-card">
+            <div className="ff-kpi-icon">
+              <UsersIcon size={20} />
+            </div>
+            <div>
+              <span>Members</span>
+              <strong>{users.length}</strong>
+            </div>
+          </div>
+        </div>
+
+        {/* ORDERS TAB */}
         {activeTab === 'orders' && (
-          <>
-            <div className="admin-stats">
-              <div className="stat-card">
-                <h3>Total Orders</h3>
-                <p>{orders.length}</p>
-              </div>
-              <div className="stat-card">
-                <h3>Total Revenue</h3>
-                <p>₹{totalRevenue.toFixed(2)}</p>
-              </div>
-              <div className="stat-card">
-                <h3>Pending Orders</h3>
-                <p>{pendingOrders}</p>
-              </div>
-              <div className="stat-card">
-                <h3>Delivered Orders</h3>
-                <p>{deliveredOrders}</p>
-              </div>
-              <div className="stat-card">
-                <h3>Total Customers</h3>
-                <p>{totalCustomers}</p>
+          <section className="ff-admin-section">
+            <div className="ff-admin-bar">
+              <h2>Customer Orders</h2>
+              <div className="ff-status-filters">
+                {ORDER_STATUSES.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`ff-filter-chip ${orderStatusFilter === st ? 'active' : ''}`}
+                    onClick={() => setOrderStatusFilter(st)}
+                  >
+                    {st}
+                  </button>
+                ))}
               </div>
             </div>
 
-            <h2 className="admin-section-title">All Customer Orders</h2>
-            {loading ? <div className="spinner" style={{margin: '50px auto'}}></div> : (
-              <div className="table-responsive">
-                <table className="admin-orders-table">
-                  <thead>
-                    <tr>
-                      <th>Order ID</th>
-                      <th>Customer</th>
-                      <th>Ordered Items</th>
-                      <th>Address</th>
-                      <th>Total Amount</th>
-                      <th>Order Date</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orders.map(order => {
-                      const orderDate = order.timestamp?.toDate() 
-                        ? order.timestamp.toDate().toLocaleDateString('en-US', {
-                            month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
-                          })
-                        : 'N/A';
-                      
-                      const addressString = order.shippingInfo
-                        ? `${order.shippingInfo.address || ''}, ${order.shippingInfo.city || ''} - ${order.shippingInfo.zipCode || ''} (Phone: ${order.shippingInfo.phone || ''})`
-                        : 'N/A';
+            {loading ? (
+              <div className="ff-admin-loading">
+                <div className="ff-spinner" />
+              </div>
+            ) : (
+              <div className="ff-table-card">
+                <div className="ff-table-scroll">
+                  <table className="ff-admin-table">
+                    <thead>
+                      <tr>
+                        <th>Order ID</th>
+                        <th>Customer</th>
+                        <th>Items</th>
+                        <th>Address</th>
+                        <th>Total</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredOrders.map((order) => {
+                        const orderDate = order.timestamp?.toDate()
+                          ? order.timestamp.toDate().toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : 'N/A';
 
-                      return (
-                        <tr key={order.id}>
-                          <td><strong className="order-id-txt">#{order.id.slice(0, 6).toUpperCase()}</strong></td>
-                          <td>
-                            <div className="customer-info-cell">
-                              <span className="cust-name">{order.customerName || order.shippingInfo?.fullName || 'Guest'}</span>
-                              <span className="cust-email">{order.customerEmail || order.shippingInfo?.email || 'N/A'}</span>
-                            </div>
-                          </td>
-                          <td>
-                            <div className="items-list-cell">
-                              {order.items.map((i, idx) => (
-                                <div key={idx} className="item-row">
-                                  {i.quantity}x {i.name}
-                                </div>
-                              ))}
-                            </div>
-                          </td>
-                          <td className="address-info-cell">
-                            <span className="address-txt" title={addressString}>{addressString}</span>
-                          </td>
-                          <td><strong className="amount-txt">₹{parseFloat(order.total || 0).toFixed(2)}</strong></td>
-                          <td><span className="date-txt">{orderDate}</span></td>
-                          <td>
-                            <select 
-                              className={`status-select ${(order.status || 'Pending').toLowerCase().replace(/\s+/g, '-')}`}
-                              value={order.status || 'Pending'}
-                              onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                            >
-                              <option value="Pending">Pending</option>
-                              <option value="Preparing">Preparing</option>
-                              <option value="Out for Delivery">Out for Delivery</option>
-                              <option value="Delivered">Delivered</option>
-                              <option value="Cancelled">Cancelled</option>
-                            </select>
+                        const addressString = order.shippingInfo
+                          ? `${order.shippingInfo.address || ''}, ${order.shippingInfo.city || ''} - ${
+                              order.shippingInfo.zipCode || ''
+                            } (${order.shippingInfo.phone || ''})`
+                          : 'N/A';
+
+                        const statusVal = order.status || 'Pending';
+                        const statusSlug = statusVal.toLowerCase().replace(/\s+/g, '-');
+
+                        return (
+                          <tr key={order.id}>
+                            <td>
+                              <span className="ff-table-id">#{order.id.slice(0, 6).toUpperCase()}</span>
+                            </td>
+                            <td>
+                              <div className="ff-table-customer">
+                                <strong>{order.customerName || order.shippingInfo?.fullName || 'Guest'}</strong>
+                                <span>{order.customerEmail || order.shippingInfo?.email || 'N/A'}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="ff-table-items">
+                                {(order.items || []).map((i, idx) => (
+                                  <span key={idx} className="ff-item-chip">
+                                    {i.quantity}x {i.name}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td>
+                              <span className="ff-table-address" title={addressString}>
+                                {addressString}
+                              </span>
+                            </td>
+                            <td>
+                              <strong className="ff-table-amount">{formatMoney(order.total || 0)}</strong>
+                            </td>
+                            <td>
+                              <span className="ff-table-date">{orderDate}</span>
+                            </td>
+                            <td>
+                              <select
+                                className={`ff-status-select is-${statusSlug}`}
+                                value={statusVal}
+                                onChange={(e) => handleStatusChange(order.id, e.target.value)}
+                              >
+                                <option value="Pending">Pending</option>
+                                <option value="Preparing">Preparing</option>
+                                <option value="Out for Delivery">Out for Delivery</option>
+                                <option value="Delivered">Delivered</option>
+                                <option value="Cancelled">Cancelled</option>
+                              </select>
+                            </td>
+                          </tr>
+                        );
+                      })}
+
+                      {filteredOrders.length === 0 && (
+                        <tr>
+                          <td colSpan="7" className="ff-table-empty">
+                            No orders match this status filter.
                           </td>
                         </tr>
-                      );
-                    })}
-                    {orders.length === 0 && (
-                      <tr>
-                        <td colSpan="7" style={{textAlign: 'center', padding: '30px'}}>
-                          No orders placed yet.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
-          </>
+          </section>
         )}
 
+        {/* MENU TAB */}
         {activeTab === 'menu' && (
-          <div className="menu-management">
-            <div className="add-item-form card">
-              <h3>{isEditMode ? 'Edit Menu Item' : 'Add New Menu Item'}</h3>
-              <form onSubmit={isEditMode ? handleEditItem : handleAddItem}>
-                <div className="form-group-admin">
-                  <label>Item Name</label>
-                  <input 
-                    type="text" 
-                    placeholder="Name" 
-                    value={menuForm.name} 
-                    onChange={e => setMenuForm({...menuForm, name: e.target.value})} 
-                    required 
-                  />
-                </div>
-                <div className="form-group-admin">
-                  <label>Price</label>
-                  <input 
-                    type="text" 
-                    placeholder="Price (e.g. 50/- or $5.99)" 
-                    value={menuForm.price} 
-                    onChange={e => setMenuForm({...menuForm, price: e.target.value})} 
-                    required 
-                  />
-                </div>
-                <div className="form-group-admin">
-                  <label>Category</label>
-                  <select 
-                    value={menuForm.type} 
-                    onChange={e => setMenuForm({...menuForm, type: e.target.value})}
-                    className="status-select"
-                    style={{width: '100%'}}
-                  >
-                    <option value="Ice Creams">Ice Creams</option>
-                    <option value="Sundaes">Sundaes</option>
-                    <option value="Waffles">Waffles</option>
-                    <option value="Shakes">Shakes</option>
-                    <option value="Cakes">Cakes</option>
-                    <option value="Smoothies">Smoothies</option>
-                    <option value="Shawarma">Shawarma</option>
-                    <option value="Starters">Starters</option>
-                    <option value="Pizzas">Pizzas</option>
-                  </select>
-                </div>
-                <div className="form-group-admin">
-                  <label>Image URL</label>
-                  <input 
-                    type="text" 
-                    placeholder="Image URL" 
-                    value={menuForm.img} 
-                    onChange={e => setMenuForm({...menuForm, img: e.target.value})} 
-                    required 
-                  />
-                </div>
-
-                <div className="form-group-admin form-checkbox-admin">
-                  <label className="checkbox-label-admin">
-                    <input 
-                      type="checkbox" 
-                      checked={menuForm.outOfStock || false} 
-                      onChange={e => setMenuForm({...menuForm, outOfStock: e.target.checked})} 
-                    />
-                    Out of Stock
-                  </label>
-                </div>
-                
-                <div className="form-actions-admin">
-                  <button type="submit" className="browse-btn">
-                    {isEditMode ? 'Save Changes' : 'Add Item'}
-                  </button>
-                  {isEditMode && (
-                    <button 
-                      type="button" 
-                      className="btn cancel-edit-btn" 
-                      onClick={() => {
-                        setIsEditMode(false);
-                        setEditingItem(null);
-                        setMenuForm({ name: '', price: '', type: 'Ice Creams', img: '', outOfStock: false });
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </form>
-            </div>
-
-            <div className="menu-list-section">
-              <h2 className="admin-section-title">Current Menu ({menuItems.length})</h2>
-              {loading ? <div className="spinner" style={{margin: '50px auto'}}></div> : (
-                <div className="menu-grid-admin">
-                  {menuItems.map(item => (
-                    <div key={item.docId || item.id} className={`menu-item-mini-card ${item.outOfStock ? 'out-of-stock-card' : ''}`}>
-                      <div className="menu-item-img-container-admin">
-                        <img src={item.img} alt={item.name} className="menu-item-img-admin" />
-                        <button 
-                          type="button"
-                          className={`stock-badge-admin ${item.outOfStock ? 'out' : 'in'}`}
-                          onClick={() => handleToggleOutOfStock(item)}
-                          title="Click to toggle stock status"
-                        >
-                          {item.outOfStock ? 'Out of Stock' : 'In Stock'}
-                        </button>
-                      </div>
-                      <div className="menu-item-text-admin">
-                        <strong className="menu-item-name-admin">{item.name}</strong>
-                        <span className="menu-item-category-admin">{item.type}</span>
-                        <p className="menu-item-price-admin">{item.price}</p>
-                      </div>
-                      <div className="menu-item-actions-admin">
-                        <button 
-                          className="edit-btn-admin" 
-                          onClick={() => {
-                            setEditingItem(item);
-                            setMenuForm({
-                              name: item.name,
-                              price: item.price,
-                              type: item.type,
-                              img: item.img,
-                              outOfStock: item.outOfStock || false
-                            });
-                            setIsEditMode(true);
-                          }}
-                          title="Edit Item"
-                        >
-                          Edit
-                        </button>
-                        <button 
-                          className="delete-btn-admin" 
-                          onClick={() => handleDeleteMenuItem(item.docId)}
-                          title="Delete Item"
-                        >
-                          Delete
-                        </button>
-                      </div>
+          <section className="ff-admin-section">
+            <div className="ff-menu-admin-layout">
+              <div className="ff-menu-form-card">
+                <h2>{isEditMode ? 'Edit Menu Dish' : 'Add New Dish'}</h2>
+                <form onSubmit={isEditMode ? handleEditItem : handleAddItem} noValidate>
+                  {menuFormError && (
+                    <div className="ff-form-alert" role="alert">
+                      {menuFormError}
                     </div>
-                  ))}
-                  {menuItems.length === 0 && (
-                    <p style={{textAlign: 'center', gridColumn: '1/-', padding: '30px'}}>
-                      No menu items found. Add one above!
-                    </p>
                   )}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+                  <div className="ff-field">
+                    <label htmlFor="m-name">Dish Name</label>
+                    <input
+                      id="m-name"
+                      type="text"
+                      placeholder="e.g. Belgian Nutella Waffle"
+                      value={menuForm.name}
+                      onChange={(e) => setMenuForm({ ...menuForm, name: e.target.value })}
+                      required
+                    />
+                  </div>
 
-        {activeTab === 'users' && (
-          <div className="users-management">
-            <div className="admin-stats" style={{marginBottom: '30px'}}>
-              <div className="stat-card">
-                <h3>Total Members</h3>
-                <p>{users.length}</p>
+                  <div className="ff-field-row">
+                    <div className="ff-field">
+                      <label htmlFor="m-price">Price</label>
+                      <input
+                        id="m-price"
+                        type="text"
+                        placeholder="e.g. ₹150"
+                        value={menuForm.price}
+                        onChange={(e) => setMenuForm({ ...menuForm, price: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="ff-field">
+                      <label htmlFor="m-cat">Category</label>
+                      <select
+                        id="m-cat"
+                        value={menuForm.type}
+                        onChange={(e) => setMenuForm({ ...menuForm, type: e.target.value })}
+                      >
+                        {MENU_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="ff-field">
+                    <label htmlFor="m-img">Image URL</label>
+                    <input
+                      id="m-img"
+                      type="text"
+                      placeholder="https://..."
+                      value={menuForm.img}
+                      onChange={(e) => setMenuForm({ ...menuForm, img: e.target.value })}
+                      required
+                    />
+                  </div>
+
+                  {menuForm.img && (
+                    <div className="ff-img-preview">
+                      <img
+                        src={menuForm.img}
+                        alt="Preview"
+                        onError={(e) => {
+                          e.currentTarget.src = fallbackFoodImg;
+                        }}
+                      />
+                      <span>Live Image Preview</span>
+                    </div>
+                  )}
+
+                  <label className="ff-stock-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={menuForm.outOfStock || false}
+                      onChange={(e) => setMenuForm({ ...menuForm, outOfStock: e.target.checked })}
+                    />
+                    <span>Mark as Out of Stock</span>
+                  </label>
+
+                  <div className="ff-form-btn-row">
+                    <button type="submit" className="ff-btn ff-btn-primary">
+                      {isEditMode ? 'Save Changes' : (
+                        <>
+                          <PlusIcon size={16} /> Add Dish
+                        </>
+                      )}
+                    </button>
+                    {isEditMode && (
+                      <button
+                        type="button"
+                        className="ff-btn ff-btn-secondary"
+                        onClick={() => {
+                          setIsEditMode(false);
+                          setEditingItem(null);
+                          setMenuForm({ name: '', price: '', type: 'Ice Creams', img: '', outOfStock: false });
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="ff-menu-catalog">
+                <div className="ff-admin-bar">
+                  <h2>Current Menu ({filteredMenu.length})</h2>
+                  <div className="ff-admin-search">
+                    <SearchIcon size={16} />
+                    <input
+                      type="text"
+                      placeholder="Filter dishes..."
+                      value={menuSearch}
+                      onChange={(e) => setMenuSearch(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {loading ? (
+                  <div className="ff-admin-loading">
+                    <div className="ff-spinner" />
+                  </div>
+                ) : (
+                  <div className="ff-admin-menu-grid">
+                    {filteredMenu.map((item) => (
+                      <div
+                        key={item.docId || item.id}
+                        className={`ff-admin-dish-card ${item.outOfStock ? 'is-out' : ''}`}
+                      >
+                        <div className="ff-admin-dish-media">
+                          <img
+                            src={item.img}
+                            alt={item.name}
+                            onError={(e) => {
+                              e.currentTarget.src = fallbackFoodImg;
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className={`ff-stock-pill ${item.outOfStock ? 'out' : 'in'}`}
+                            onClick={() => handleToggleOutOfStock(item)}
+                            title="Click to toggle stock status"
+                          >
+                            {item.outOfStock ? 'Out of Stock' : 'In Stock'}
+                          </button>
+                        </div>
+
+                        <div className="ff-admin-dish-body">
+                          <span className="ff-admin-dish-cat">{item.type}</span>
+                          <h3>{item.name}</h3>
+                          <p className="ff-admin-dish-price">{formatPrice(item.price)}</p>
+
+                          <div className="ff-admin-dish-actions">
+                            <button
+                              type="button"
+                              className="ff-mini-btn"
+                              onClick={() => {
+                                setEditingItem(item);
+                                setMenuForm({
+                                  name: item.name,
+                                  price: formatPrice(item.price),
+                                  type: item.type,
+                                  img: item.img,
+                                  outOfStock: item.outOfStock || false,
+                                });
+                                setIsEditMode(true);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                            >
+                              <EditIcon size={14} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="ff-mini-btn is-danger"
+                              onClick={() => handleDeleteMenuItem(item.docId)}
+                            >
+                              <TrashIcon size={14} /> Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-            
-            <h2 className="admin-section-title">Registered Customers</h2>
-            {loading ? <div className="spinner" style={{margin: '50px auto'}}></div> : (
-              <div className="table-responsive">
-                <table className="admin-orders-table">
-                  <thead>
-                    <tr>
-                      <th>User Name</th>
-                      <th>Email</th>
-                      <th>Joined Date</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users.map(user => (
-                      <tr key={user.id}>
-                        <td><strong>{user.fullName}</strong></td>
-                        <td>{user.email}</td>
-                        <td>
-                          {user.joinDate?.toDate() ? user.joinDate.toDate().toLocaleDateString('en-US', {
-                            year: 'numeric', month: 'long', day: 'numeric'
-                          }) : 'N/A'}
-                        </td>
-                        <td>
-                          <button 
-                            className="logout-btn" 
-                            style={{padding: '5px 12px', fontSize: '0.8rem', background: '#e74c3c', borderRadius: '50px', border: 'none', color: 'white', fontWeight: 'bold', cursor: 'pointer'}}
-                            onClick={() => handleDeleteUser(user.id)}
-                          >
-                            Remove
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                    {users.length === 0 && (
+          </section>
+        )}
+
+        {/* USERS TAB */}
+        {activeTab === 'users' && (
+          <section className="ff-admin-section">
+            <div className="ff-admin-bar">
+              <h2>
+                Registered Members ({users.length}) &middot;{' '}
+                <span style={{ color: 'var(--success)' }}>{activeUserIds.size} Active Now</span>
+              </h2>
+            </div>
+
+            {loading ? (
+              <div className="ff-admin-loading">
+                <div className="ff-spinner" />
+              </div>
+            ) : (
+              <div className="ff-table-card">
+                <div className="ff-table-scroll">
+                  <table className="ff-admin-table">
+                    <thead>
                       <tr>
-                        <td colSpan="4" style={{textAlign: 'center', padding: '30px'}}>
-                          No members recorded in the database yet. 
-                        </td>
+                        <th>Member</th>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th>Wishlist</th>
+                        <th>Last Active</th>
+                        <th>Actions</th>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {users.map((user) => {
+                        const isOnline = activeUserIds.has(user.id) || user.isOnline === true;
+                        const lastActive =
+                          user.lastActiveAt?.toDate?.() ||
+                          user.lastLoginAt?.toDate?.() ||
+                          user.joinDate?.toDate?.() ||
+                          null;
+                        return (
+                          <tr key={user.id}>
+                            <td>
+                              <div className="ff-member-cell">
+                                <span className="ff-member-avatar">
+                                  {(user.fullName || 'U').charAt(0).toUpperCase()}
+                                </span>
+                                <strong>{user.fullName || 'FoodFuel User'}</strong>
+                              </div>
+                            </td>
+                            <td>{user.email}</td>
+                            <td>
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  padding: '4px 10px',
+                                  borderRadius: '999px',
+                                  fontSize: '0.75rem',
+                                  fontWeight: 700,
+                                  background: isOnline ? 'var(--success-soft)' : 'rgba(123,130,119,0.16)',
+                                  color: isOnline ? 'var(--success)' : 'var(--muted)',
+                                }}
+                              >
+                                {isOnline ? 'Online' : 'Offline'}
+                              </span>
+                            </td>
+                            <td>{wishlistCounts[user.id] ?? 0} saved</td>
+                            <td>
+                              {lastActive
+                                ? lastActive.toLocaleString('en-IN', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })
+                                : 'N/A'}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="ff-mini-btn is-danger"
+                                onClick={() => handleDeleteUser(user.id)}
+                              >
+                                <TrashIcon size={14} /> Remove
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {users.length === 0 && (
+                        <tr>
+                          <td colSpan="6" className="ff-table-empty">
+                            No members recorded yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
-          </div>
+          </section>
         )}
 
-        <div className="danger-zone">
-          <h2 className="admin-section-title" style={{color: '#e74c3c', borderColor: '#e74c3c'}}>Danger Zone</h2>
-          <div className="card" style={{borderColor: '#e74c3c', borderStyle: 'dashed', display: 'flex', flexDirection: 'column', gap: '20px', padding: '30px', borderRadius: '24px', background: 'rgba(231,76,60,0.02)'}}>
-            <div>
-              <p style={{color: '#868686ff', marginBottom: '10px'}}>
-                <strong>Clean Duplicate Menu Items</strong><br/>
-                Scan and remove any duplicate items from your menu.
-              </p>
-              <button className="btn" style={{background: '#e67e22', width: 'auto', border: 'none', color: 'white', padding: '10px 20px', borderRadius: '50px', fontWeight: 'bold', cursor: 'pointer'}} onClick={handleCleanDuplicates}>
+        {/* DANGER ZONE */}
+        <section className="ff-danger-zone">
+          <div className="ff-danger-head">
+            <AlertTriangleIcon size={20} />
+            <h2>Database Utilities &amp; Danger Zone</h2>
+          </div>
+
+          <div className="ff-danger-actions">
+            <div className="ff-danger-row">
+              <div>
+                <strong>Sync 98 INR Dishes to Firebase</strong>
+                <p>Upload or update all 98 menu dishes with Indian Rupee prices into Firestore (no duplicates).</p>
+              </div>
+              <button type="button" className="ff-btn ff-btn-pine" onClick={handleSyncMenuToCloud}>
+                Sync Menu to Firebase
+              </button>
+            </div>
+
+            <div className="ff-danger-sep" />
+
+            <div className="ff-danger-row">
+              <div>
+                <strong>Clean Duplicate Menu Items</strong>
+                <p>Scan the Firestore menu collection and remove items with duplicate names.</p>
+              </div>
+              <button type="button" className="ff-btn ff-btn-warn" onClick={handleCleanDuplicates}>
                 Clean Duplicates
               </button>
             </div>
-            <hr style={{borderColor: 'rgba(231,76,60,0.3)'}} />
-            <div>
-              <p style={{color: '#888', marginBottom: '10px'}}>
-                <strong>Reset Customer Database</strong><br/>
-                Delete ALL orders, wishlists, and member profiles (except yours). <strong>Cannot be undone.</strong>
-              </p>
-              <button className="btn" style={{background: '#e74c3c', width: 'auto', border: 'none', color: 'white', padding: '10px 20px', borderRadius: '50px', fontWeight: 'bold', cursor: 'pointer'}} onClick={handleResetData}>
+
+            <div className="ff-danger-sep" />
+
+            <div className="ff-danger-row">
+              <div>
+                <strong>Reset Customer Database</strong>
+                <p>Delete all orders, wishlists, and customer profiles (except admin). Cannot be undone.</p>
+              </div>
+              <button type="button" className="ff-btn ff-btn-danger" onClick={handleResetData}>
                 Reset Customer Database
               </button>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

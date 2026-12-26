@@ -1,0 +1,202 @@
+.ff-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2050;
+  background: rgba(13, 48, 39, 0.48);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  animation: ff-fade-in 0.2s ease;
+}
+
+.ff-dish-modal {
+  width: min(840px, 100%);
+  background: var(--paper);
+  border-radius: 22px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  box-shadow: 0 32px 72px rgba(3, 21, 16, 0.34);
+  position: relative;
+}
+
+.ff-modal-media {
+  position: relative;
+  min-height: 410px;
+  background: var(--bg-subtle);
+}
+
+.ff-modal-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ff-modal-badge {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  background: var(--pine-deep);
+  color: var(--cream);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 7px 12px;
+  border-radius: 999px;
+}
+
+.ff-modal-body {
+  padding: 36px 34px 32px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.ff-modal-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--pine);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ff-modal-close:hover {
+  background: rgba(18, 62, 50, 0.08);
+}
+
+.ff-modal-cat {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.ff-modal-body h2 {
+  font-family: var(--serif);
+  font-size: 2.1rem;
+  line-height: 1.06;
+  color: var(--pine);
+  padding-right: 36px;
+  margin-bottom: 12px;
+}
+
+.ff-modal-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+
+.ff-modal-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pine);
+}
+
+.ff-modal-rating svg {
+  color: var(--gold);
+}
+
+.ff-modal-desc {
+  font-size: 0.92rem;
+  color: var(--ink);
+  line-height: 1.65;
+  margin-bottom: 22px;
+}
+
+.ff-modal-chips-wrap {
+  margin-bottom: 28px;
+}
+
+.ff-modal-chips-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.ff-modal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ff-modal-chips span {
+  font-size: 11px;
+  color: var(--ink);
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--cream);
+}
+
+.ff-modal-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ff-modal-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.ff-modal-qty button {
+  background: transparent;
+  border: none;
+  color: var(--pine);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.ff-modal-qty span {
+  font-weight: 700;
+  font-size: 0.92rem;
+  min-width: 14px;
+  text-align: center;
+}
+
+.ff-modal-add {
+  flex: 1;
+  justify-content: space-between;
+}
+
+@media (max-width: 760px) {
+  .ff-dish-modal {
+    grid-template-columns: 1fr;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+
+  .ff-modal-media {
+    min-height: 230px;
+    max-height: 260px;
+  }
+
+  .ff-modal-body {
+    padding: 24px 20px;
+  }
+}

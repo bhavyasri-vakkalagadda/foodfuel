@@ -1,178 +1,213 @@
-.orders-page {
-  min-height: 100vh;
-  padding: 120px 20px 60px;
-  background: var(--bg-color);
-  display: flex;
-  justify-content: center;
+.ff-orders-page {
+  padding: 48px 0 84px;
 }
 
-.orders-container {
-  width: 100%;
-  max-width: 1000px;
-}
-
-.orders-container h1 {
-  font-size: 2.5rem;
-  color: var(--text-color);
-  margin-bottom: 40px;
-  text-align: center;
-}
-
-.orders-list {
+.ff-orders-loading {
   display: flex;
   flex-direction: column;
-  gap: 25px;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 100px 20px;
+  color: var(--muted);
 }
 
-.order-card {
-  background: var(--card-bg);
-  border-radius: 24px;
-  padding: 30px;
-  box-shadow: var(--card-shadow);
-  border: 1px solid var(--glass-border);
-  transition: var(--transition);
-}
-
-.order-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 15px 40px rgba(0,0,0,0.1);
-}
-
-.order-header {
+.ff-orders-list {
   display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ff-order-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow-xs);
+}
+
+.ff-order-header {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 25px;
-  padding-bottom: 20px;
-  border-bottom: 1px dashed var(--glass-border);
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
 }
 
-.order-info h3 {
-  font-size: 1.1rem;
-  color: var(--muted-text);
-  margin-bottom: 5px;
+.ff-order-id-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.order-id {
-  font-family: monospace;
-  color: var(--primary);
+.ff-order-id {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  color: var(--pine);
+}
+
+.ff-order-date {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.ff-status-pill {
+  font-size: 10px;
   font-weight: 700;
-}
-
-.order-date {
-  color: var(--text-color);
-  font-weight: 600;
-}
-
-.order-status {
-  padding: 8px 16px;
-  border-radius: 50px;
-  font-size: 0.85rem;
-  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  display: inline-block;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
 }
 
-.order-status.pending {
-  background: rgba(243, 156, 18, 0.1);
-  color: #f39c12;
+.ff-status-pill.is-pending {
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
-.order-status.preparing {
-  background: rgba(52, 152, 219, 0.1);
-  color: #3498db;
+.ff-status-pill.is-preparing {
+  background: var(--secondary-soft);
+  color: #8f6007;
 }
 
-.order-status.out-for-delivery {
-  background: rgba(155, 89, 182, 0.1);
-  color: #9b59b6;
+.ff-status-pill.is-out-for-delivery {
+  background: var(--info-soft);
+  color: var(--info);
 }
 
-.order-status.delivered {
-  background: rgba(46, 204, 113, 0.1);
-  color: #2ecc71;
+.ff-status-pill.is-delivered {
+  background: var(--success-soft);
+  color: var(--success);
 }
 
-.order-status.cancelled {
-  background: rgba(231, 76, 60, 0.1);
-  color: #e74c3c;
+.ff-status-pill.is-cancelled {
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
-.order-items {
-  margin-bottom: 25px;
+.ff-order-progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
 }
 
-.order-item {
+.ff-step {
   display: flex;
-  justify-content: space-between;
-  padding: 10px 0;
-  color: var(--text-color);
-  font-size: 1rem;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
-.item-qty {
-  color: var(--muted-text);
-  margin-right: 10px;
+.ff-step.is-done {
+  color: var(--pine);
 }
 
-.order-footer {
+.ff-step-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ff-step.is-done .ff-step-dot {
+  background: var(--tomato);
+  border-color: var(--tomato);
+  color: #ffffff;
+}
+
+.ff-order-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 0;
+}
+
+.ff-order-item-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 20px;
-  border-top: 1px solid var(--glass-border);
+  font-size: 0.92rem;
 }
 
-.delivery-info {
-  color: var(--muted-text);
-  font-size: 0.9rem;
+.ff-order-item-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--pine);
 }
 
-.order-total {
-  font-size: 1.4rem;
-  font-weight: 800;
-  color: var(--text-color);
-}
-
-.no-orders {
-  text-align: center;
-  padding: 100px 20px;
-}
-
-.no-orders h2 {
-  font-size: 2rem;
-  color: var(--text-color);
-  margin-bottom: 15px;
-}
-
-.no-orders p {
-  color: var(--muted-text);
-  margin-bottom: 30px;
-}
-
-.browse-btn {
-  display: inline-block;
-  padding: 15px 40px;
-  background: var(--primary);
-  color: white;
-  border-radius: 50px;
-  text-decoration: none;
+.ff-order-qty {
+  font-size: 0.76rem;
   font-weight: 700;
-  transition: var(--transition);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--cream);
+  color: var(--tomato);
 }
 
-.browse-btn:hover {
-  transform: scale(1.05);
-  box-shadow: 0 10px 20px rgba(255, 77, 77, 0.2);
+.ff-order-item-price {
+  color: var(--muted);
+  font-weight: 600;
 }
 
-@media (max-width: 600px) {
-  .order-header {
-    flex-direction: column;
-    gap: 15px;
+.ff-order-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.ff-order-delivery {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.ff-order-delivery svg {
+  color: var(--tomato);
+}
+
+.ff-order-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.ff-order-total span {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.ff-order-total strong {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 400;
+  color: var(--pine);
+}
+
+@media (max-width: 640px) {
+  .ff-order-card {
+    padding: 18px;
   }
-  
-  .order-status {
-    align-self: flex-start;
+
+  .ff-order-progress {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
   }
 }
