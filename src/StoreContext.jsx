@@ -92,6 +92,9 @@ export const StoreProvider = ({ children }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
+        // Clear any stale local mock session once real Firebase Auth is active
+        localStorage.removeItem('mockAdminSession');
+        localStorage.removeItem('mockUserSession');
         setCurrentUser(user);
         setEmailVerified(Boolean(user.emailVerified));
         setIsAdmin(ADMIN_EMAILS.includes(user.email));
@@ -120,9 +123,9 @@ export const StoreProvider = ({ children }) => {
     return () => unsubscribe();
   }, []);
 
-  // Sync User profile & Active Users presence in Firestore
+  // Sync User profile & Active Users presence in Firestore (ONLY after email is verified!)
   useEffect(() => {
-    if (!currentUser?.uid) return undefined;
+    if (!currentUser?.uid || needsEmailVerification(currentUser, emailVerified)) return undefined;
 
     const uid = currentUser.uid;
     const isAdminAccount = ADMIN_EMAILS.includes(currentUser.email);
@@ -142,6 +145,7 @@ export const StoreProvider = ({ children }) => {
           email: currentUser.email || '',
           fullName: displayName,
           role: isAdminAccount ? 'admin' : 'user',
+          emailVerified: true,
           isOnline: true,
           lastActiveAt: serverTimestamp(),
         },
@@ -178,11 +182,11 @@ export const StoreProvider = ({ children }) => {
       clearInterval(intervalId);
       window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [currentUser]);
+  }, [currentUser, emailVerified]);
 
   // Sync Wishlist with Firestore without overwriting existing cloud items on initial mount
   useEffect(() => {
-    if (!currentUser?.uid) return undefined;
+    if (!currentUser?.uid || needsEmailVerification(currentUser, emailVerified)) return undefined;
 
     const uid = currentUser.uid;
     hydratedWishlistUidRef.current = null;
@@ -216,7 +220,7 @@ export const StoreProvider = ({ children }) => {
     );
 
     return () => unsubscribe();
-  }, [currentUser]);
+  }, [currentUser, emailVerified]);
 
   // Save Cart to LocalStorage only for signed-in users
   useEffect(() => {
@@ -236,11 +240,21 @@ export const StoreProvider = ({ children }) => {
     const verified = Boolean(auth.currentUser.emailVerified);
     setEmailVerified(verified);
     if (verified) {
-      await setDoc(
-        doc(db, 'users', auth.currentUser.uid),
-        { emailVerified: true, lastActiveAt: serverTimestamp() },
-        { merge: true }
-      ).catch(() => {});
+      const u = auth.currentUser;
+      const profile = {
+        uid: u.uid,
+        email: u.email || '',
+        fullName: u.displayName || (u.email ? u.email.split('@')[0] : 'FoodFuel User'),
+        role: ADMIN_EMAILS.includes(u.email) ? 'admin' : 'user',
+        provider: 'password',
+        emailVerified: true,
+        isOnline: true,
+        joinDate: serverTimestamp(),
+        lastLoginAt: serverTimestamp(),
+        lastActiveAt: serverTimestamp(),
+      };
+      await setDoc(doc(db, 'users', u.uid), profile, { merge: true }).catch(() => {});
+      await setDoc(doc(db, 'activeUsers', u.uid), profile, { merge: true }).catch(() => {});
     }
     return verified;
   }, []);

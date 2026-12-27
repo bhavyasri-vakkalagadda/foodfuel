@@ -8,6 +8,7 @@ import {
   sendPasswordResetEmail,
   sendEmailVerification,
   updateProfile,
+  deleteUser,
   GoogleAuthProvider,
   signInWithPopup,
 } from 'firebase/auth';
@@ -575,14 +576,33 @@ function Auth() {
       if (isLogin) {
         if (trimmedId === 'v.bhavyasri2001@gmail.com' && password === '123456') {
           redirectFallback = '/Admin';
-          setLocalSession('admin', {
-            email: trimmedId,
-            uid: 'mock-admin-uid',
-            fullName: 'Admin User',
-          });
-          signInWithEmailAndPassword(auth, trimmedId, password).catch(() => {
-            console.warn('Firebase credentials background check offline/failed.');
-          });
+          try {
+            const cred = await Promise.race([
+              signInWithEmailAndPassword(auth, trimmedId, password),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 8000)),
+            ]);
+            const signedUser = cred.user;
+            localStorage.removeItem('mockAdminSession');
+            const presence = {
+              uid: signedUser.uid,
+              email: signedUser.email || trimmedId,
+              fullName: signedUser.displayName || 'Admin User',
+              role: 'admin',
+              provider: 'password',
+              isOnline: true,
+              lastLoginAt: serverTimestamp(),
+              lastActiveAt: serverTimestamp(),
+            };
+            setDoc(doc(db, 'users', signedUser.uid), presence, { merge: true }).catch(() => {});
+            setDoc(doc(db, 'activeUsers', signedUser.uid), presence, { merge: true }).catch(() => {});
+          } catch {
+            console.warn('Firebase admin sign-in unavailable; falling back to local admin session.');
+            setLocalSession('admin', {
+              email: trimmedId,
+              uid: 'mock-admin-uid',
+              fullName: 'Admin User',
+            });
+          }
         } else {
           const cred = await Promise.race([
             signInWithEmailAndPassword(auth, trimmedId, password),
@@ -631,13 +651,21 @@ function Auth() {
           setResendCooldown(30);
         }
 
+        if (!isAdminUser && !user.emailVerified) {
+          // Do NOT create Firestore users/activeUsers records until email verification succeeds
+          setMessage(
+            `Verification link sent to ${user.email}. Your FoodFuel account profile will only be created after you verify your email and press "I've verified — Continue".`
+          );
+          return;
+        }
+
         const userProfileData = {
           uid: user.uid,
           email: user.email,
           fullName: trimmedName || (isAdminUser ? 'Admin User' : 'FoodFuel User'),
           role: isAdminUser ? 'admin' : 'user',
           provider: 'password',
-          emailVerified: isAdminUser ? true : Boolean(user.emailVerified),
+          emailVerified: true,
           isOnline: true,
           lastLoginAt: serverTimestamp(),
           lastActiveAt: serverTimestamp(),
@@ -649,13 +677,6 @@ function Auth() {
           { merge: true }
         ).catch(() => {});
         setDoc(doc(db, 'activeUsers', user.uid), userProfileData, { merge: true }).catch(() => {});
-
-        if (!isAdminUser && !user.emailVerified) {
-          setMessage(
-            `Verification link sent to ${user.email}. Click it in your inbox (or Spam/Junk), then press "I've verified — Continue".`
-          );
-          return;
-        }
       }
 
       navigate(getSafeRedirect(location.state?.from, redirectFallback), { replace: true });
@@ -853,10 +874,17 @@ function Auth() {
                       onClick={async () => {
                         setError('');
                         setMessage('');
+                        try {
+                          if (auth.currentUser && !auth.currentUser.emailVerified) {
+                            await deleteUser(auth.currentUser);
+                          }
+                        } catch (err) {
+                          console.warn('Could not delete pending unverified user:', err);
+                        }
                         await logout();
                       }}
                     >
-                      Use a different account
+                      Cancel &amp; use different email
                     </button>
                   </div>
                 </div>

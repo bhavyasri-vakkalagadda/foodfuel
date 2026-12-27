@@ -1,10 +1,11 @@
 import React, { useContext, useState } from 'react';
 import { StoreContext } from '../storeContext';
 import { Link } from 'react-router-dom';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { parsePrice, formatMoney, DELIVERY_FEE } from '../utils/price';
 import { isValidEmail, isValidPhone, isValidPinCode } from '../utils/validation';
+import DemoPaymentPanel from '../component/DemoPaymentPanel';
 import fallbackFoodImg from '../assets/chocolate.jpg';
 import {
   CheckCircleIcon,
@@ -26,7 +27,13 @@ const paymentOptions = [
 function Checkout() {
   const { cart, removeFromCart, currentUser } = useContext(StoreContext);
   const [isOrdered, setIsOrdered] = useState(false);
+  const [savedToCloud, setSavedToCloud] = useState(true);
+  const [cloudError, setCloudError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
+  const [paymentRef, setPaymentRef] = useState(
+    () => `FF-DEMO-${Date.now().toString().slice(-6)}`
+  );
   const [formError, setFormError] = useState('');
   const [formData, setFormData] = useState({
     fullName: currentUser?.fullName || currentUser?.displayName || '',
@@ -45,6 +52,10 @@ function Checkout() {
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (name === 'paymentMethod') {
+      setPaymentConfirmed(false);
+      setPaymentRef(`FF-DEMO-${Date.now().toString().slice(-6)}`);
+    }
     if (formError) setFormError('');
   };
 
@@ -81,13 +92,22 @@ function Checkout() {
       setFormError('Please enter a valid 5 or 6 digit PIN / ZIP code.');
       return;
     }
+    if (formData.paymentMethod !== 'cod' && !paymentConfirmed) {
+      setFormError(
+        formData.paymentMethod === 'upi'
+          ? 'Please complete the demo UPI scanner payment verification first, or choose Cash on Delivery.'
+          : 'Please complete the demo card gateway verification first, or choose Cash on Delivery.'
+      );
+      return;
+    }
 
     setFormError('');
     setLoading(true);
 
+    const activeUid = auth.currentUser?.uid || (currentUser ? currentUser.uid : 'guest');
     const orderId = 'local-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
     const orderData = {
-      userId: currentUser ? currentUser.uid : 'guest',
+      userId: activeUid,
       customerName: formData.fullName,
       customerEmail: formData.email,
       items: cart.map((item) => ({
@@ -97,6 +117,10 @@ function Checkout() {
         quantity: item.quantity,
       })),
       shippingInfo: formData,
+      paymentMethod: formData.paymentMethod,
+      paymentStatus: formData.paymentMethod === 'cod' ? 'cod_pending' : 'demo_paid',
+      paymentMode: formData.paymentMethod === 'cod' ? 'cod' : 'sandbox',
+      paymentRef: formData.paymentMethod === 'cod' ? '' : paymentRef,
       subtotal,
       deliveryFee,
       total,
@@ -105,13 +129,23 @@ function Checkout() {
     };
 
     try {
+      if (!auth.currentUser) {
+        throw new Error(
+          'Not signed in with a Firebase account (phone/local session). Sign in with Email/Password or Google to save orders to Firestore.'
+        );
+      }
       const firestoreOrderData = {
         ...orderData,
+        userId: auth.currentUser.uid,
         timestamp: serverTimestamp(),
       };
       await addDoc(collection(db, 'orders'), firestoreOrderData);
+      setSavedToCloud(true);
+      setCloudError('');
     } catch (error) {
-      console.warn('Error saving order to Firestore. Saving to localStorage fallback:', error);
+      console.error('Error saving order to Firestore:', error);
+      setSavedToCloud(false);
+      setCloudError(error?.message || 'Could not save order to Firebase.');
       const existingLocalOrders = JSON.parse(localStorage.getItem('localOrders') || '[]');
       existingLocalOrders.push({
         ...orderData,
@@ -134,11 +168,26 @@ function Checkout() {
               <CheckCircleIcon size={32} />
             </div>
             <h1>
-              Order <em>placed!</em>
+              {savedToCloud ? (
+                <>
+                  Order <em>placed!</em>
+                </>
+              ) : (
+                <>
+                  Order saved <em>locally only.</em>
+                </>
+              )}
             </h1>
             <p>
-              Thank you for ordering with FoodFuel. Our kitchen has your ticket and is prepping everything fresh.
+              {savedToCloud
+                ? 'Thank you for ordering with FoodFuel. Your order is saved in Firebase and our kitchen has your ticket.'
+                : 'Your order could not be saved to Firebase Firestore right now, so it was kept in this browser only.'}
             </p>
+            {!savedToCloud && cloudError && (
+              <div className="ff-form-alert" role="alert" style={{ textAlign: 'left', marginTop: 12 }}>
+                {cloudError}
+              </div>
+            )}
             <div className="ff-status-actions">
               <Link to="/Orders" className="ff-btn ff-btn-primary">
                 Track My Order <ArrowUpRightIcon size={15} />
@@ -345,6 +394,22 @@ function Checkout() {
                   );
                 })}
               </div>
+
+              <DemoPaymentPanel
+                key={formData.paymentMethod}
+                paymentMethod={formData.paymentMethod}
+                amount={total}
+                paymentRef={paymentRef}
+                confirmed={paymentConfirmed}
+                onConfirm={() => {
+                  setPaymentConfirmed(true);
+                  setFormError('');
+                }}
+                onRegenerate={() => {
+                  setPaymentConfirmed(false);
+                  setPaymentRef(`FF-DEMO-${Date.now().toString().slice(-6)}`);
+                }}
+              />
             </div>
           </div>
 
